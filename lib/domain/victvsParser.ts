@@ -69,7 +69,7 @@ function detectType(text: string): string {
 }
 
 /** Read a date anywhere in the text; supports 2- and 4-digit years and weekday prefixes. */
-function extractDate(text: string): string {
+export function extractDate(text: string): string {
   // 15 Jul 26 / 03 July 2025 (month name, 2- or 4-digit year)
   let m = text.match(/\b(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]{3,})\.?,?\s+(\d{2}|\d{4})\b/u);
   if (m) {

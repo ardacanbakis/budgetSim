@@ -29,6 +29,8 @@ import { ColumnsToggle, columnClass, useColumns } from "@/components/columns";
 import { COLLAPSE_HISTORY_KEY, useLocalToggle } from "@/lib/prefs";
 import { initialFold } from "@/lib/ui/monthFold";
 import { useVictvsForecast, VictvsForecastView } from "@/components/victvsForecast";
+import { RemittanceModal } from "@/components/victvsRemittance";
+import { ParsedRemittance } from "@/lib/domain/victvsRemittance";
 import { pocketable } from "@/components/pocket/pocketable";
 import { unpaidSplit } from "@/lib/ui/pocket/victvsRanges";
 
@@ -77,6 +79,9 @@ function VictvsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<VictvsSession | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [remitOpen, setRemitOpen] = useState(false);
+  // sessions ticked in a remittance, on their way through the mark-paid dialog
+  const [remitPay, setRemitPay] = useState<{ sessions: VictvsSession[]; remittance: ParsedRemittance; key: number } | null>(null);
 
   const createSessions = useAppMutation((inputs: NewVictvsSession[]) => repo.createVictvsSessions(inputs), [KEYS.victvsSessions]);
   const deleteSession = useAppMutation((id: string) => repo.deleteVictvsSession(id), [KEYS.victvsSessions]);
@@ -218,6 +223,9 @@ function VictvsPage() {
         <div className="flex items-center gap-2">
           <ColumnsToggle columns={columns} onChange={setColumns} />
           <Button onClick={() => setAddOpen(true)}>+ {t("victvs.addSession")}</Button>
+          <Button onClick={() => setRemitOpen(true)} data-remit-open>
+            ✓ {t("victvs.remitButton")}
+          </Button>
           <Button variant="primary" onClick={() => setPasteOpen(true)}>
             ⎘ {t("victvs.pasteButton")}
           </Button>
@@ -465,6 +473,42 @@ function VictvsPage() {
           setPayOpen(false);
         }}
       />
+
+      <RemittanceModal
+        open={remitOpen}
+        sessions={sessions.data ?? []}
+        typeTone={typeBadgeTone}
+        onClose={() => setRemitOpen(false)}
+        onMarkPaid={(chosen, remittance) => {
+          setRemitOpen(false);
+          setRemitPay({ sessions: chosen, remittance, key: Date.now() });
+        }}
+      />
+
+      {remitPay ? (
+        <MarkPaidModal
+          key={remitPay.key}
+          open
+          onClose={() => setRemitPay(null)}
+          sessions={remitPay.sessions}
+          defaultAccountId={settings.data?.victvsAccountId ?? null}
+          initialPaymentDate={remitPay.remittance.paymentDate ?? undefined}
+          remittedUsd={remitPay.remittance.currency && remitPay.remittance.currency !== "USD" ? null : remitPay.remittance.amount}
+          onConfirm={async (accountId, paymentDate, receivedAmount, categoryId, legacy) => {
+            await markPaid.mutateAsync({
+              sessionIds: remitPay.sessions.map((s) => s.id),
+              accountId,
+              paymentDate,
+              receivedAmount,
+              totalUsd: sumAmounts("USD", remitPay.sessions.map((s) => s.amount)),
+              categoryId,
+              fxSnapshot: rates.data ? snapshotFromTable(rates.data) : null,
+              legacy,
+            });
+            setRemitPay(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -776,12 +820,18 @@ export function MarkPaidModal({
   onClose,
   sessions,
   defaultAccountId,
+  initialPaymentDate,
+  remittedUsd,
   onConfirm,
 }: {
   open: boolean;
   onClose: () => void;
   sessions: VictvsSession[];
   defaultAccountId: string | null;
+  /** a remittance's payment date; the dialog starts on today otherwise */
+  initialPaymentDate?: string;
+  /** USD a remittance says was paid: the received amount starts from it rather than the sessions' total */
+  remittedUsd?: number | null;
   onConfirm: (accountId: string, paymentDate: string, receivedAmount: number, categoryId: string | null, legacy: boolean) => Promise<void>;
 }) {
   const { t, locale } = useI18n();
@@ -790,7 +840,7 @@ export function MarkPaidModal({
   const rates = useRates();
   const transactions = useTransactions();
   const [accountId, setAccountId] = useState("");
-  const [paymentDate, setPaymentDate] = useState(todayISO());
+  const [paymentDate, setPaymentDate] = useState(initialPaymentDate ?? todayISO());
   const [received, setReceived] = useState("");
   const [receivedTouched, setReceivedTouched] = useState(false);
   const [legacy, setLegacy] = useState(false);
@@ -810,7 +860,13 @@ export function MarkPaidModal({
     account && rates.data && account.currency !== "USD"
       ? usualCut({ transactions: transactions.data ?? [], accounts: accounts.data ?? [], usdPer: rates.data.usdPer, from: "USD", to: account.currency })
       : 0;
-  const marketReceived = account && rates.data ? expectedArrival(totalUsd, "USD", account.currency, rates.data.usdPer, cut) : null;
+  const paidUsd = remittedUsd ?? totalUsd;
+  const marketReceived =
+    account && account.currency === "USD"
+      ? paidUsd
+      : account && rates.data
+        ? expectedArrival(paidUsd, "USD", account.currency, rates.data.usdPer, cut)
+        : null;
   const shownReceived = receivedTouched ? received : marketReceived != null ? String(marketReceived) : "";
 
   return (
@@ -836,6 +892,12 @@ export function MarkPaidModal({
             <span className="text-zinc-500">{t("victvs.totalUsd")}</span>
             <span className="font-semibold text-green-600 tabular-nums">{formatAmount(totalUsd, "USD", locale)}</span>
           </div>
+          {remittedUsd != null && Math.round(remittedUsd * 100) !== Math.round(totalUsd * 100) ? (
+            <div className="mt-1 flex justify-between text-red-600" data-remit-paid-differs>
+              <span>{t("victvs.remitPaymentAmount")}</span>
+              <span className="font-semibold tabular-nums">{formatAmount(remittedUsd, "USD", locale)}</span>
+            </div>
+          ) : null}
         </div>
         <Field label={t("victvs.depositAccount")} hint={t("victvs.defaultAccountHint")}>
           <Select value={account?.id ?? ""} onChange={(e) => setAccountId(e.target.value)}>
