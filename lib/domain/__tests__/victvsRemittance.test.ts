@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VictvsSession } from "@/lib/data/types";
-import { matchRef, parseRemittance, parseRemittanceAmount, remittanceTotals, reviewRemittance } from "../victvsRemittance";
+import { endOfPreviousMonth, matchRef, parseRemittance, parseRemittanceAmount, remittanceTotals, reviewRemittance } from "../victvsRemittance";
 
 const EMAIL = `Good evening,
 
@@ -108,18 +108,37 @@ describe("reviewRemittance", () => {
     const b = session("40002", 37.5, { status: "paid", payoutId: "p1" });
     const c1 = session("CIPSNov26-40003", 37.5);
     const c2 = session("CIPSDec26-40003", 37.5);
-    const left = session("40099", 60, { date: "2026-11-20" });
-    const later = session("40100", 60, { date: "2026-12-05" });
+    // the 30 Nov remittance pays October: an October session it skips was left out,
+    // November's aren't due until December's remittances
+    const left = session("40099", 60, { date: "2026-10-20" });
+    const older = session("40098", 60, { date: "2026-09-28" });
+    const november = session("40100", 60, { date: "2026-11-20" });
     const parsed = parseRemittance("Session Number: 40001 / 40002 / 40003 / 49999\nPayment Amount: 100 USD\nPayment Date: 30 Nov 2026");
 
-    const review = reviewRemittance(parsed, [a, b, c1, c2, left, later]);
+    const review = reviewRemittance(parsed, [a, b, c1, c2, left, older, november]);
     expect(review.rows.map((r) => r.state)).toEqual(["unpaid", "paid", "ambiguous", "missing"]);
     expect(review.payable).toEqual([a]);
     expect(review.alreadyPaid).toEqual([b]);
     expect(review.missing).toEqual(["49999"]);
     expect(review.rows[2].sessions).toEqual([c1, c2]);
-    // held by the payment date but not listed; sessions after it aren't owed yet
-    expect(review.unlisted).toEqual([left]);
+    expect(review.unlisted).toEqual([left, older]);
+    expect(review.unlistedUpTo).toBe("2026-10-31");
+  });
+
+  it("can't say what was left out without a payment date", () => {
+    const review = reviewRemittance(parseRemittance("Session Number: 40001"), [session("40099", 60, { date: "2026-01-05" })]);
+    expect(review.unlisted).toEqual([]);
+    expect(review.unlistedUpTo).toBeNull();
+  });
+});
+
+describe("endOfPreviousMonth", () => {
+  it("steps back across month lengths and the year", () => {
+    expect(endOfPreviousMonth("2026-11-30")).toBe("2026-10-31");
+    expect(endOfPreviousMonth("2026-11-16")).toBe("2026-10-31");
+    expect(endOfPreviousMonth("2026-03-16")).toBe("2026-02-28");
+    expect(endOfPreviousMonth("2028-03-01")).toBe("2028-02-29");
+    expect(endOfPreviousMonth("2027-01-16")).toBe("2026-12-31");
   });
 
   it("matches the example email against sessions entered by bare number", () => {

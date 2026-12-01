@@ -14,6 +14,11 @@
  * earlier remittance, which numbers the app has never seen, and whether the
  * amount being paid matches what those sessions add up to.
  *
+ * A remittance pays the previous month's work: the ones on 16 and 30 Nov pay
+ * October's sessions. So the sessions it "should" have listed are the unpaid
+ * ones from before the payment month; work done in the payment month itself
+ * isn't due until next month's remittances.
+ *
  * Nothing here writes: the page shows the review, the user confirms, and the
  * existing mark-paid flow creates the payout.
  */
@@ -61,10 +66,13 @@ export interface RemittanceReview {
   /** numbers in the email with nothing to match in the app */
   missing: string[];
   /**
-   * unpaid sessions held on or before the payment date that the email does
-   * NOT list — work this remittance left out.
+   * unpaid sessions from before the payment month that the email does NOT
+   * list — work this remittance (paying last month) left out. Empty when the
+   * email has no payment date to judge by.
    */
   unlisted: VictvsSession[];
+  /** last day a session could be and still be owed by this remittance (yyyy-mm-dd), or null */
+  unlistedUpTo: string | null;
 }
 
 /** The amount being paid against what a set of sessions adds up to. */
@@ -197,15 +205,23 @@ export function reviewRemittance(parsed: ParsedRemittance, sessions: VictvsSessi
   });
 
   const listed = new Set(rows.flatMap((r) => r.sessions.map((s) => s.id)));
-  const cutoff = parsed.paymentDate;
+  const cutoff = parsed.paymentDate ? endOfPreviousMonth(parsed.paymentDate) : null;
 
   return {
     rows,
     payable: rows.filter((r) => r.state === "unpaid").map((r) => r.sessions[0]),
     alreadyPaid: rows.filter((r) => r.state === "paid").map((r) => r.sessions[0]),
     missing: rows.filter((r) => r.state === "missing").map((r) => r.ref),
-    unlisted: sessions.filter((s) => s.status === "unpaid" && !listed.has(s.id) && (!cutoff || s.date <= cutoff)),
+    unlisted: cutoff ? sessions.filter((s) => s.status === "unpaid" && !listed.has(s.id) && s.date <= cutoff) : [],
+    unlistedUpTo: cutoff,
   };
+}
+
+/** "2026-11-30" → "2026-10-31": the last day of the month a remittance pays for. */
+export function endOfPreviousMonth(iso: string): string {
+  const [y, m] = iso.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1, 0));
+  return last.toISOString().slice(0, 10);
 }
 
 export function remittanceTotals(parsed: ParsedRemittance, chosen: VictvsSession[]): RemittanceTotals {

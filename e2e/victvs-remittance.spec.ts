@@ -56,14 +56,17 @@ const s = (id: string, date: string, sessionType: string, sessionNo: string, amo
   createdAt: "2026-11-01T09:00:00.000Z",
 });
 
-// some entered by the bare exam number, some in full; one paid already, one the email leaves out
+// the 30 Nov remittance pays October's work: some entered by the bare exam number, some in
+// full; one paid already, one October session the email leaves out, and one from November
+// that isn't due until December's remittances
 const SESSIONS = [
-  s("r1", "2026-11-03", "CIPS OR", "39677", 37.5),
-  s("r2", "2026-11-05", "CIPS OR", "CIPSNov26-40311", 37.5),
-  s("r3", "2026-11-12", "CIPS Webinar", "CIPSRIWEB-NOV26-ACAN", 15),
-  s("r4", "2026-11-18", "IWCF", "87530", 60),
-  s("r5", "2026-11-02", "CIPS OR", "40136", 37.5, "paid"),
-  s("r6", "2026-11-25", "IWCF", "88001", 60),
+  s("r1", "2026-10-03", "CIPS OR", "39677", 37.5),
+  s("r2", "2026-10-05", "CIPS OR", "CIPSNov26-40311", 37.5),
+  s("r3", "2026-10-12", "CIPS Webinar", "CIPSRIWEB-NOV26-ACAN", 15),
+  s("r4", "2026-10-18", "IWCF", "87530", 60),
+  s("r5", "2026-10-02", "CIPS OR", "40136", 37.5, "paid"),
+  s("r6", "2026-10-25", "IWCF", "88001", 60),
+  s("r7", "2026-11-20", "IWCF", "88002", 60),
 ];
 
 const store = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}"), DEMO_KEY) as Promise<Store>;
@@ -108,8 +111,11 @@ for (const pocket of [false, true]) {
     await expect(dialog.locator("[data-remit-difference]")).toHaveAttribute("data-remit-difference", "472.5");
     await expect(dialog.locator("[data-remit-difference]")).toContainText("$472.50");
 
-    // the session the email leaves out is listed separately
-    await expect(dialog.locator("[data-remit-unlisted]")).toContainText("held by the payment date: 1 · $60.00");
+    // the October session the email leaves out is listed separately; November's isn't owed yet
+    await expect(dialog.locator("[data-remit-unlisted]")).toContainText("unpaid from October 2026 or earlier: 1 · $60.00");
+    await dialog.locator("[data-remit-unlisted] summary").click();
+    await expect(dialog.locator("[data-remit-unlisted]")).toContainText("#88001");
+    await expect(dialog.locator("[data-remit-unlisted]")).not.toContainText("#88002");
 
     // unticking one moves the total
     await dialog.getByRole("checkbox", { name: "87530-online" }).uncheck();

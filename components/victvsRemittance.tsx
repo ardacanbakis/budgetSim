@@ -211,7 +211,13 @@ export function RemittanceModal({
             {review && review.unlisted.length > 0 ? (
               <details className="rounded-lg border border-[var(--edge-soft)] px-3 py-2 text-sm" data-remit-unlisted>
                 <summary className="cursor-pointer text-zinc-500">
-                  {t("victvs.remitUnlisted", { count: review.unlisted.length, amount: usd(sumAmounts("USD", review.unlisted.map((s) => s.amount))) })}
+                  {t("victvs.remitUnlisted", {
+                    month: review.unlistedUpTo
+                      ? new Date(`${review.unlistedUpTo}T00:00:00`).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-US", { month: "long", year: "numeric" })
+                      : "",
+                    count: review.unlisted.length,
+                    amount: usd(sumAmounts("USD", review.unlisted.map((s) => s.amount))),
+                  })}
                 </summary>
                 <ul className="mt-2 space-y-1">
                   {[...review.unlisted]
