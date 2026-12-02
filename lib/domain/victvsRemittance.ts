@@ -14,10 +14,14 @@
  * earlier remittance, which numbers the app has never seen, and whether the
  * amount being paid matches what those sessions add up to.
  *
- * A remittance pays the previous month's work: the ones on 16 and 30 Nov pay
- * October's sessions. So the sessions it "should" have listed are the unpaid
- * ones from before the payment month; work done in the payment month itself
- * isn't due until next month's remittances.
+ * A remittance pays the previous month's work, in two rounds:
+ *  - the 16th ("first") usually pays last month's 1st–15th — but never CIPS:
+ *    CIPS sessions, and anything CIPS-related, always wait for the second;
+ *  - the end of the month ("second") settles the rest of last month, and
+ *    picks up whatever slipped from the first, so after it nothing from last
+ *    month should be left unpaid.
+ * Work done in the payment month itself isn't due until next month's
+ * remittances. Older months still unpaid are overdue whichever round it is.
  *
  * Nothing here writes: the page shows the review, the user confirms, and the
  * existing mark-paid flow creates the payout.
@@ -37,6 +41,8 @@ export interface ParsedRemittance {
   paymentDate: string | null;
   /** refs the text seemed to carry but that held no letters or digits */
   skipped: number;
+  /** how many remittances the paste holds; only the first is read when it's more than one */
+  remittances: number;
 }
 
 /** Where a session number in the email ended up. */
@@ -47,6 +53,12 @@ export type RemittanceRowState =
   | "paid"
   /** more than one session answers to this number: the user picks */
   | "ambiguous"
+  /**
+   * "UATSpectre1B-ACAN-BAL": the rest of a session paid in part before. The
+   * session it's for is shown, but the balance isn't a session of its own
+   * yet — the user adds it, then checks again.
+   */
+  | "balance"
   /** no session in the app carries this number */
   | "missing";
 
@@ -59,20 +71,41 @@ export interface RemittanceRow {
 
 export interface RemittanceReview {
   rows: RemittanceRow[];
-  /** uniquely matched, still-unpaid sessions: ticked by default */
+  /** still-unpaid sessions the email clearly names: ticked by default */
   payable: VictvsSession[];
   /** matched sessions already paid out before */
   alreadyPaid: VictvsSession[];
   /** numbers in the email with nothing to match in the app */
   missing: string[];
+  /** which of the month's two payments this is; null without a payment date */
+  round: RemittanceRound | null;
   /**
-   * unpaid sessions from before the payment month that the email does NOT
-   * list — work this remittance (paying last month) left out. Empty when the
-   * email has no payment date to judge by.
+   * unpaid sessions this round would normally have paid that the email does
+   * NOT list. After the second round they were left out; after the first they
+   * may still come at the end of the month. Empty without a payment date.
    */
   unlisted: VictvsSession[];
+  /**
+   * first round only: unpaid sessions from last month that wait for the
+   * second payment — CIPS ones, and the 16th onward. What the end-of-month
+   * remittance should bring.
+   */
+  upcoming: VictvsSession[];
   /** last day a session could be and still be owed by this remittance (yyyy-mm-dd), or null */
   unlistedUpTo: string | null;
+}
+
+/** The 16th's payment, or the end-of-month one. */
+export type RemittanceRound = "first" | "second";
+
+/** Paid by the 22nd → the 16th's round (a day or two late still counts); after → the end-of-month one. */
+export function remittanceRound(paymentDate: string): RemittanceRound {
+  return Number(paymentDate.slice(8, 10)) <= 22 ? "first" : "second";
+}
+
+/** CIPS sessions and anything CIPS-related always wait for the end-of-month payment. */
+export function isCipsSession(session: Pick<VictvsSession, "sessionType" | "sessionNo">): boolean {
+  return /CIPS/i.test(session.sessionType) || /CIPS/i.test(session.sessionNo);
 }
 
 /** The amount being paid against what a set of sessions adds up to. */
@@ -152,9 +185,16 @@ export function parseRemittance(text: string): ParsedRemittance {
   const currency = amountLine.match(/\b([A-Z]{3})\b/)?.[1] ?? null;
 
   const dateLine = text.match(/payment\s*date\s*:?([^\n\r]*)/i)?.[1] ?? "";
-  const paymentDate = (dateLine ? extractDate(dateLine) : "") || null;
+  // the subject carries it too: "Remittance for payment - 16 November 2026"
+  const subjectLine = text.match(/remittance\s+for\s+payment\s*[-–:]?([^\n\r]*)/i)?.[1] ?? "";
+  const paymentDate = (dateLine ? extractDate(dateLine) : "") || (subjectLine ? extractDate(subjectLine) : "") || null;
 
-  return { refs, amount, currency, paymentDate, skipped };
+  const remittances = Math.max(
+    text.match(new RegExp(LABEL_SESSIONS.source, "gi"))?.length ?? 0,
+    text.match(/payment\s*amount/gi)?.length ?? 0
+  );
+
+  return { refs, amount, currency, paymentDate, skipped, remittances };
 }
 
 /** Uppercase, letters and digits only: "CIPSNov26-39677" → "CIPSNOV2639677". */
@@ -167,52 +207,103 @@ function digitRuns(ref: string): string[] {
   return (ref.match(/\d{4,}/g) ?? []).sort((a, b) => b.length - a.length);
 }
 
+/** "UATSpectre1B-ACAN-BAL" / "… balance": a balance payment. */
+export function isBalanceRef(ref: string): boolean {
+  return /(?:^|[-_\s])BAL(?:ANCE)?\.?$/i.test(ref.trim());
+}
+
+function stripBalance(ref: string): string {
+  return ref.trim().replace(/[-_\s]*BAL(?:ANCE)?\.?$/i, "");
+}
+
+export interface RefMatch {
+  /** the sessions this reference pays */
+  sessions: VictvsSession[];
+  /** one of its numbers fits more than one session, so the user has to pick */
+  ambiguous: boolean;
+  /** a balance reference with no session of its own: the session(s) it's the rest of */
+  balanceOf: VictvsSession[] | null;
+}
+
 /**
  * The sessions a remittance reference points at.
  *
  * The email writes a number in full ("CIPSNov26-39677") while a session may
  * have been entered as the bare exam number ("39677"), or the other way
- * round, so: the whole reference first, then the exam number inside it, and
- * for references with no exam number (CIPSRIWEB-NOV26-ACAN) one containing
- * the other, as long as there's enough of it to be sure.
+ * round, so: the whole reference first, then the exam numbers inside it —
+ * every one of them, since "86836+86916-V3" pays two exams — and for
+ * references with no exam number (CIPSRIWEB-NOV26-ACAN) one containing the
+ * other, as long as there's enough of it to be sure.
+ *
+ * A balance ("UATSpectre1B-ACAN-BAL") pays only a session entered as that
+ * balance; otherwise it's reported against the session it's the rest of,
+ * never as that session — which was paid already, in part.
  */
-export function matchRef(ref: string, sessions: VictvsSession[]): VictvsSession[] {
+export function matchRefDetail(ref: string, sessions: VictvsSession[]): RefMatch {
+  const none: RefMatch = { sessions: [], ambiguous: false, balanceOf: null };
   const key = normalizeRef(ref);
-  if (!key) return [];
-  const indexed = sessions.map((s) => ({ s, key: normalizeRef(s.sessionNo), runs: digitRuns(s.sessionNo) }));
+  if (!key) return none;
+  const indexed = sessions.map((s) => ({ s, key: normalizeRef(s.sessionNo), runs: digitRuns(s.sessionNo), balance: isBalanceRef(s.sessionNo) }));
 
   const exact = indexed.filter((e) => e.key && e.key === key);
-  if (exact.length) return exact.map((e) => e.s);
+  if (exact.length) return { sessions: exact.map((e) => e.s), ambiguous: exact.length > 1, balanceOf: null };
 
-  for (const run of digitRuns(ref)) {
-    const hit = indexed.filter((e) => e.runs.includes(run));
-    if (hit.length) return hit.map((e) => e.s);
+  if (isBalanceRef(ref)) {
+    const base = matchRefDetail(stripBalance(ref), sessions.filter((s) => !isBalanceRef(s.sessionNo)));
+    return { ...none, balanceOf: base.sessions.length ? base.sessions : null };
   }
+
+  // a balance session answers only to its own reference
+  const candidates = indexed.filter((e) => !e.balance);
+
+  const found = new Map<string, VictvsSession>();
+  let ambiguous = false;
+  for (const run of digitRuns(ref)) {
+    const hit = candidates.filter((e) => e.runs.includes(run));
+    if (hit.length > 1) ambiguous = true;
+    for (const e of hit) found.set(e.s.id, e.s);
+  }
+  if (found.size) return { sessions: [...found.values()], ambiguous, balanceOf: null };
 
   if (key.length >= 6) {
-    const loose = indexed.filter((e) => e.key.length >= 6 && (e.key.includes(key) || key.includes(e.key)));
-    if (loose.length) return loose.map((e) => e.s);
+    const loose = candidates.filter((e) => e.key.length >= 6 && (e.key.includes(key) || key.includes(e.key)));
+    if (loose.length) return { sessions: loose.map((e) => e.s), ambiguous: loose.length > 1, balanceOf: null };
   }
-  return [];
+  return none;
+}
+
+/** The sessions a reference pays (see matchRefDetail). */
+export function matchRef(ref: string, sessions: VictvsSession[]): VictvsSession[] {
+  return matchRefDetail(ref, sessions).sessions;
 }
 
 export function reviewRemittance(parsed: ParsedRemittance, sessions: VictvsSession[]): RemittanceReview {
   const rows: RemittanceRow[] = parsed.refs.map((ref) => {
-    const matched = matchRef(ref, sessions);
-    if (matched.length === 0) return { ref, state: "missing", sessions: [] };
-    if (matched.length > 1) return { ref, state: "ambiguous", sessions: matched };
-    return { ref, state: matched[0].status === "paid" ? "paid" : "unpaid", sessions: matched };
+    const match = matchRefDetail(ref, sessions);
+    if (match.balanceOf) return { ref, state: "balance", sessions: match.balanceOf };
+    if (match.sessions.length === 0) return { ref, state: "missing", sessions: [] };
+    if (match.ambiguous) return { ref, state: "ambiguous", sessions: match.sessions };
+    return { ref, state: match.sessions.every((s) => s.status === "paid") ? "paid" : "unpaid", sessions: match.sessions };
   });
 
   const listed = new Set(rows.flatMap((r) => r.sessions.map((s) => s.id)));
   const cutoff = parsed.paymentDate ? endOfPreviousMonth(parsed.paymentDate) : null;
+  const round = parsed.paymentDate ? remittanceRound(parsed.paymentDate) : null;
+  const lastMonth = cutoff?.slice(0, 7);
+
+  const owed = cutoff ? sessions.filter((s) => s.status === "unpaid" && !listed.has(s.id) && s.date <= cutoff) : [];
+  // the first round leaves CIPS and the second half of last month to the end of the month
+  const waits = (s: VictvsSession) =>
+    round === "first" && s.date.slice(0, 7) === lastMonth && (isCipsSession(s) || Number(s.date.slice(8, 10)) > 15);
 
   return {
     rows,
-    payable: rows.filter((r) => r.state === "unpaid").map((r) => r.sessions[0]),
-    alreadyPaid: rows.filter((r) => r.state === "paid").map((r) => r.sessions[0]),
+    payable: rows.filter((r) => r.state === "unpaid").flatMap((r) => r.sessions.filter((s) => s.status === "unpaid")),
+    alreadyPaid: rows.filter((r) => r.state === "unpaid" || r.state === "paid").flatMap((r) => r.sessions.filter((s) => s.status === "paid")),
     missing: rows.filter((r) => r.state === "missing").map((r) => r.ref),
-    unlisted: cutoff ? sessions.filter((s) => s.status === "unpaid" && !listed.has(s.id) && s.date <= cutoff) : [],
+    round,
+    unlisted: owed.filter((s) => !waits(s)),
+    upcoming: owed.filter(waits),
     unlistedUpTo: cutoff,
   };
 }

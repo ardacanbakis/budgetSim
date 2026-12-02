@@ -152,3 +152,49 @@ test("a remittance that adds up says so", async ({ page }) => {
   await expect(dialog.getByText("The ticked sessions add up to the payment amount.")).toBeVisible();
   await expect(dialog.locator("[data-remit-difference]")).toHaveCount(0);
 });
+
+test("the 16th's payment: CIPS and the second half wait for the end of the month; a balance is called out", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: /demo/i }).click();
+  await expect(page.getByText(/Net worth|Toplam varlık/).first()).toBeVisible({ timeout: 15_000 });
+  const saved = await store(page);
+  saved.victvsSessions = [
+    s("a1", "2026-10-09", "IWCF", "87232", 37.5),
+    s("a2", "2026-10-06", "UAT", "UATSpectre1B-ACAN", 37.5, "paid"),
+    s("a3", "2026-10-07", "CIPS OR", "39001", 37.5),
+    s("a4", "2026-10-22", "IWCF", "87002", 60),
+    s("a5", "2026-10-08", "IWCF", "87001", 60),
+  ];
+  saved.victvsPayouts = [];
+  await page.evaluate(([key, value]) => {
+    localStorage.setItem(key, value);
+    localStorage.removeItem("renovator-phone-layout");
+  }, [DEMO_KEY, JSON.stringify(saved)] as const);
+  await page.goto("/victvs");
+  await page.locator("[data-remit-open]").click();
+  const dialog = page.locator("[data-victvs-remittance]");
+  await dialog.getByRole("textbox").fill(`Remittance for payment - 16 November 2026
+
+Session Number:              UATSpectre1B-ACAN-BAL / 87232-V3
+
+Payment Amount:           75.00 USD
+
+Payment Date:                  16 Nov 2026`);
+  await dialog.getByRole("button", { name: "Check", exact: true }).click();
+
+  await expect(dialog.locator('[data-remit-round="first"]')).toHaveText("16th payment · pays October 2026 1st–15th, not CIPS");
+  await expect(dialog.locator('[data-remit-row="balance"]')).toContainText("rest of");
+  await expect(dialog.getByText(/^Balance payments: 1\./)).toBeVisible();
+  await expect(dialog.getByText("Ticked: 1 · $37.50")).toBeVisible();
+  // the $37.50 not accounted for is the balance
+  await expect(dialog.locator("[data-remit-difference]")).toHaveAttribute("data-remit-difference", "37.5");
+  await expect(dialog.locator("[data-remit-difference]")).toContainText("most likely the balance payment below");
+
+  // an IWCF from the 8th was expected and isn't here; the CIPS and the 22nd's wait for the 30th
+  await expect(dialog.locator("[data-remit-unlisted]")).toContainText("1st–15th or older, not CIPS: 1 · $60.00");
+  await expect(dialog.locator("[data-remit-upcoming]")).toContainText("Due with the end-of-month payment — CIPS and the rest of October 2026: 2 · $97.50");
+  await dialog.locator("[data-remit-upcoming] summary").click();
+  await expect(dialog.locator("[data-remit-upcoming]")).toContainText("#39001");
+  await page.screenshot({ path: "e2e/screenshots/victvs-remittance-first-round.png" });
+});
