@@ -269,7 +269,7 @@ test.describe("Pocket timeline, widths and Turkish", () => {
     for (const locale of [undefined, "tr"] as const) {
       test(`the five reports fit ${width}px${locale ? " in Turkish" : ""}`, async ({ page }) => {
         await enterPocket(page, { width, locale });
-        if (locale) await expect(reports(page).getByRole("button")).toHaveText(["Zaman tüneli", "Nakit akışı", "Harcama", "Varlık", "Varlık geçmişi"]);
+        if (locale) await expect(reports(page).getByRole("button")).toHaveText(["Zaman tüneli", "Nakit akışı", "Harcama", "Varlık", "Varlıklar"]);
         await expect(today(page)).toBeAttached();
         await segmentFits(page, width);
       });

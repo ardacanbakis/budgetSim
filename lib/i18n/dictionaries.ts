@@ -2144,7 +2144,7 @@ export const tr: Dictionary = {
     tab_cashflow: "Nakit akışı",
     tab_spending: "Harcama",
     tab_networth: "Varlık",
-    tab_assets: "Varlık geçmişi",
+    tab_assets: "Varlıklar",
     netWorthHistory: "Zaman içinde toplam varlık",
     snapshotNow: "Şimdi kaydet",
     snapshotHint: "Anlık görüntü bugünün bakiye ve kurlarını dondurur; her ay otomatik alınır.",
