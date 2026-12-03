@@ -153,6 +153,19 @@ describe("custom", () => {
     expect(s.rows[0].remaining).toBeGreaterThan(100_000);
   });
 
+  it("keeps the paper's last payment when the computed one differs only by rounding, and not otherwise", () => {
+    // at 5.563% the engine's own last payment is 9,277.24; the bank's is 9,277.23
+    const paper = (last: number) =>
+      buildSchedule(base({ kind: "custom", principal: 25_000, monthlyRatePct: 5.563, termMonths: 3, customInstalments: [9277.22, 9277.22, last] }));
+    const s = paper(9277.23);
+    expect(s.rows.map((r) => r.payment)).toEqual([9277.22, 9277.22, 9277.23]);
+    expect(s.rows.at(-1)!.remaining).toBe(0);
+    expect(s.totalPaid).toBe(27831.67);
+    expect(s.totalInterest).toBe(2831.67);
+    // far from what's owed: what's owed is what's planned
+    expect(paper(9000).rows.at(-1)!.payment).toBe(9277.24);
+  });
+
   it("treats a missing entry as nothing paid rather than throwing", () => {
     const s = buildSchedule(base({ kind: "custom", termMonths: 3, customInstalments: [5_000] }));
     expect(s.rows).toHaveLength(3);

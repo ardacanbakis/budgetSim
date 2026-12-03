@@ -1,6 +1,6 @@
 import { Currency } from "./currencies";
 import { monthlyInstallment, ScheduleRow } from "./loan";
-import { roundTo } from "./money";
+import { roundTo, toMinor } from "./money";
 import { addMonthsClamped } from "./recurrence";
 
 /**
@@ -139,7 +139,7 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
 
   for (let n = 1; n <= term; n++) {
     const isLast = n === term;
-    const interest = roundTo(remaining * r, currency);
+    let interest = roundTo(remaining * r, currency);
     const taxes = roundTo(interest * taxRate, currency);
 
     let principalPart: number;
@@ -149,7 +149,14 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
       // balance; a payment smaller than the carrying cost lets it grow, which
       // is a real thing some products do and worth showing rather than hiding
       principalPart = roundTo(given - interest - taxes, currency);
-      if (isLast) principalPart = roundTo(remaining, currency);
+      if (isLast) {
+        principalPart = roundTo(remaining, currency);
+        // the paper's last payment, when the computed one differs from it only
+        // by rounding (a kuruş a payment at most): the interest takes the difference
+        const adjusted = roundTo(given - principalPart - taxes, currency);
+        const drift = Math.abs(toMinor(given, currency) - toMinor(principalPart + interest + taxes, currency));
+        if (given > 0 && adjusted >= 0 && drift <= term) interest = adjusted;
+      }
     } else if (input.kind === "interestOnly") {
       principalPart = isLast ? roundTo(remaining, currency) : 0;
     } else if (input.kind === "equalPrincipal") {
