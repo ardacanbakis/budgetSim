@@ -9,7 +9,9 @@ import { Category, Loan, LoanDirection, RecurringTemplate, Transaction } from "@
 import { formatAmount } from "@/lib/domain/currencies";
 import { debtRows, repaymentDirection, scheduleOf } from "@/lib/domain/debt";
 import { snapshotFromTable } from "@/lib/domain/fx";
+import { levelPayments, planKnownPayments, splitTotal } from "@/lib/domain/knownPayments";
 import { BSMV_CONSUMER_PCT, buildSchedule, KKDF_CONSUMER_PCT } from "@/lib/domain/loanSchedule";
+import { sumAmounts } from "@/lib/domain/money";
 import { addMonthsClamped, occurrencesBetween, todayISO } from "@/lib/domain/recurrence";
 import { useI18n } from "@/lib/i18n";
 import { useFormatDate } from "@/lib/useFormatDate";
@@ -20,8 +22,9 @@ import { useFormatDate } from "@/lib/useFormatDate";
  *
  * - DebtModal: a new debt, either way (I owe / I lent), from a bank or a
  *   person: the amount, when and where the money landed (or left), and how
- *   it's repaid (one payment on a date, "when I can", or monthly
- *   installments, with interest and levies for a bank). Editing changes who,
+ *   it's repaid (one payment on a date, "when I can", monthly installments
+ *   with interest and levies for a bank, or the payments off the paperwork,
+ *   the rate worked out from them: lib/domain/knownPayments.ts). Editing changes who,
  *   the accounts and a one-payment debt's date; the shape stays.
  *   `from` makes it "Move to Debts": an income already on the ledger is the
  *   money borrowed, or a recurring item already plans the repayments.
@@ -32,7 +35,7 @@ import { useFormatDate } from "@/lib/useFormatDate";
 
 export type DebtSource = { kind: "transaction"; tx: Transaction } | { kind: "template"; template: RecurringTemplate };
 
-type Repay = "once" | "whenICan" | "installments";
+type Repay = "once" | "whenICan" | "installments" | "known";
 
 /** The category a debt you owe is repaid under, by its name: a loan payment one if there is one. */
 export function guessDebtCategory(categories: readonly Category[]): string {
@@ -83,6 +86,12 @@ export function DebtModal({
   const [months, setMonths] = useState("12");
   const [rate, setRate] = useState("0");
   const [levies, setLevies] = useState(false);
+  /** "I know the payments": the total or the monthly payment, whichever was typed last leads */
+  const [knownTotal, setKnownTotal] = useState("");
+  const [knownMonthly, setKnownMonthly] = useState("");
+  const [knownLead, setKnownLead] = useState<"none" | "total" | "monthly">("none");
+  /** each payment typed by hand, for paperwork that isn't level; null = even */
+  const [perPayment, setPerPayment] = useState<string[] | null>(null);
   const [categoryId, setCategoryId] = useState("");
   /** the big purchase on a card that repays it; "" = its own payments */
   const [viaId, setViaId] = useState("");
@@ -98,6 +107,10 @@ export function DebtModal({
     const guess = guessDebtCategory(categories.data ?? []);
     setViaId(editing?.purchaseId ?? "");
     setDepositTouched(false);
+    setKnownTotal("");
+    setKnownMonthly("");
+    setKnownLead("none");
+    setPerPayment(null);
     if (editing) {
       setDirection(editing.direction);
       setPerson(editing.kind === "personal");
@@ -162,6 +175,25 @@ export function DebtModal({
     }
   }
 
+  // I know the payments: borrowed 25,000 in 3 is 8,333.33 a month until a total
+  // or a monthly payment is typed; then the other follows it
+  const knownMode = !editing && from?.kind !== "template" && repay === "known";
+  const knownCurrency = (active.find((a) => a.id === payId) ?? active[0])?.currency ?? "TRY";
+  const knownCount = Math.max(0, Math.round(Number(months) || 0));
+  const evenPayments =
+    knownLead === "monthly"
+      ? levelPayments(Number(knownMonthly) || 0, knownCount, knownCurrency)
+      : splitTotal(knownLead === "total" ? Number(knownTotal) || 0 : Number(amount) || 0, knownCount, knownCurrency);
+  const knownPayments = perPayment ? perPayment.map((v) => Number(v) || 0) : evenPayments;
+  const knownResult =
+    knownMode && Number(amount) > 0 && knownPayments.length > 0
+      ? planKnownPayments({ principal: Number(amount), payments: knownPayments, startDate: date, currency: knownCurrency })
+      : null;
+  const knownPlan = knownResult && "plan" in knownResult ? knownResult.plan : null;
+  const knownSum = knownPayments.length > 0 ? sumAmounts(knownCurrency, knownPayments) : 0;
+  const shownTotal = knownLead === "total" && !perPayment ? knownTotal : knownSum > 0 ? String(knownSum) : "";
+  const shownMonthly = knownLead === "monthly" && !perPayment ? knownMonthly : knownPayments[0] > 0 ? String(knownPayments[0]) : "";
+
   const invalidate = [KEYS.loans, KEYS.transactions, KEYS.templates, KEYS.accounts];
   const create = useAppMutation(async () => {
     const payAccount = active.find((a) => a.id === (payId || active[0]?.id));
@@ -172,16 +204,22 @@ export function DebtModal({
     const principal = template ? template.amount * count : Number(amount);
     // a card's installments repay it: nothing of its own to schedule
     const via = !template && direction === "owe" && viaId ? viaId : null;
+    // the payments off the paperwork: kept as they are, the rate worked out from them
+    const known = !template && !via && repay === "known" ? knownPlan : null;
+    if (!template && !via && repay === "known" && !known) throw new Error("the payments don't repay what was borrowed");
     const scheduleKind = via
       ? "lumpSum"
-      : template || repay !== "installments" ? (template ? "zeroInterest" : "lumpSum") : Number(rate) > 0 ? "annuity" : "zeroInterest";
+      : known
+        ? "custom"
+        : template || repay !== "installments" ? (template ? "zeroInterest" : "lumpSum") : Number(rate) > 0 ? "annuity" : "zeroInterest";
     const loan = await repo.createLoan({
       name: name.trim() || counterparty.trim() || t("debts.newDebt"),
       kind: person ? "personal" : (editing?.kind ?? "other"),
       currency: payAccount.currency,
       principal,
-      monthlyRatePct: template || via ? 0 : Math.max(0, Number(rate) || 0),
-      termMonths: !via && (repay === "installments" || template) ? count : 1,
+      monthlyRatePct: template || via ? 0 : known ? known.monthlyRatePct : Math.max(0, Number(rate) || 0),
+      termMonths: known ? known.payments.length : !via && (repay === "installments" || template) ? count : 1,
+      ...(known ? { customInstalments: known.payments } : {}),
       startDate: date,
       accountId: payAccount.id,
       categoryId: direction === "owe" ? categoryId || null : null,
@@ -252,6 +290,8 @@ export function DebtModal({
           bsmvPct: !person && levies ? BSMV_CONSUMER_PCT : 0,
         })
       : null;
+  const knowing = knownMode && !viaCard;
+  const pct = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 3 });
   const expenseCategories = (categories.data ?? []).filter((c) => c.direction === "expense");
   const segment = (on: boolean) => (on ? "primary" : "secondary") as "primary" | "secondary";
   // an edit keeps the shape it was made with: only a one-payment debt can move its date
@@ -386,10 +426,10 @@ export function DebtModal({
         {template || shapeFixed || viaCard ? null : (
           <Fieldset label={t("debts.repayment")}>
             <div role="radiogroup" aria-label={t("debts.repayment")} className="space-y-1.5">
-              {(editing ? (["once", "whenICan"] as const) : (["whenICan", "once", "installments"] as const)).map((r) => (
+              {(editing ? (["once", "whenICan"] as const) : (["whenICan", "once", "installments", "known"] as const)).map((r) => (
                 <label key={r} className="flex items-center gap-2 text-sm">
                   <input type="radio" name="repay" className="h-4 w-4 accent-teal-600" checked={repay === r} onChange={() => setRepay(r)} />
-                  {r === "once" ? t("debts.repayOnce") : r === "whenICan" ? t("debts.repayWhenICan") : t("debts.repayInstallments")}
+                  {r === "once" ? t("debts.repayOnce") : r === "whenICan" ? t("debts.repayWhenICan") : r === "installments" ? t("debts.repayInstallments") : t("debts.repayKnown")}
                 </label>
               ))}
             </div>
@@ -426,6 +466,116 @@ export function DebtModal({
             ) : null}
           </>
         ) : null}
+        {knowing ? (
+          <div className="space-y-3" data-debt-known>
+            <p className="text-xs text-zinc-500">{t("debts.knownHint")}</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label={t("debts.months")}>
+                <Input
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={months}
+                  onChange={(e) => {
+                    setMonths(e.target.value);
+                    setPerPayment(null);
+                  }}
+                />
+              </Field>
+              <Field label={t("debts.knownTotal")}>
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  inputMode="decimal"
+                  value={shownTotal}
+                  disabled={perPayment != null}
+                  onChange={(e) => {
+                    setKnownLead("total");
+                    setKnownTotal(e.target.value);
+                  }}
+                />
+              </Field>
+              <Field label={t("debts.knownMonthly")}>
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  inputMode="decimal"
+                  value={shownMonthly}
+                  disabled={perPayment != null}
+                  onChange={(e) => {
+                    setKnownLead("monthly");
+                    setKnownMonthly(e.target.value);
+                  }}
+                />
+              </Field>
+            </div>
+            {knownPayments.length > 0 ? (
+              <div className="space-y-1.5" data-debt-known-payments>
+                {knownPayments.map((p, i) => (
+                  <div key={i} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-zinc-500">
+                      {t("debts.knownPayment", { n: i + 1 })} · {fmtDate(addMonthsClamped(date, i + 1))}
+                    </span>
+                    {perPayment ? (
+                      <div className="w-36 shrink-0">
+                        <Input
+                          type="number"
+                          min="0"
+                          step="any"
+                          required
+                          inputMode="decimal"
+                          aria-label={t("debts.knownPayment", { n: i + 1 })}
+                          value={perPayment[i]}
+                          onChange={(e) => setPerPayment(perPayment.map((v, j) => (j === i ? e.target.value : v)))}
+                        />
+                      </div>
+                    ) : (
+                      <span className="tnum">{money(p)}</span>
+                    )}
+                  </div>
+                ))}
+                <div className="flex justify-end">
+                  {perPayment ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setPerPayment(null);
+                        setKnownLead("total");
+                        setKnownTotal(knownSum > 0 ? String(knownSum) : "");
+                      }}
+                    >
+                      {t("debts.knownEven")}
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="ghost" onClick={() => setPerPayment(knownPayments.map(String))}>
+                      {t("debts.knownEdit")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : null}
+            {knownResult && "error" in knownResult ? (
+              <p className="text-sm text-red-600 dark:text-red-400" data-debt-known-error>
+                {knownResult.error === "belowPrincipal"
+                  ? t("debts.knownBelow", { total: money(knownSum), amount: money(Number(amount)) })
+                  : t("debts.knownMissing")}
+              </p>
+            ) : null}
+            {knownPlan ? (
+              <div className="space-y-0.5 text-xs text-zinc-500" data-debt-preview>
+                <p>{t("debts.firstPayment", { date: fmtDate(knownPlan.schedule.rows[0].date), amount: money(knownPlan.payments[0]) })}</p>
+                <p data-debt-known-rate>
+                  {t("debts.knownSummary", { rate: pct(knownPlan.monthlyRatePct), annual: knownPlan.annualPct.toLocaleString(locale, { maximumFractionDigits: 1 }), interest: money(knownPlan.totalInterest) })}
+                </p>
+                {knownPlan.exact ? null : <p>{t("debts.knownLast", { amount: money(knownPlan.schedule.rows.at(-1)?.payment ?? 0) })}</p>}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {preview && preview.rows.length > 0 ? (
           <p className="text-xs text-zinc-500" data-debt-preview>
             {t("debts.firstPayment", { date: fmtDate(preview.rows[0].date), amount: money(preview.installment) })}
@@ -449,7 +599,7 @@ export function DebtModal({
           <Button type="button" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" disabled={busy || (knowing && knownResult != null && !knownPlan)}>
             {t("common.save")}
           </Button>
         </div>

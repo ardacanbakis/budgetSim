@@ -118,6 +118,75 @@ test("borrowed earlier and already spent: no money row, only the repayment plann
     .toEqual([["expense", 4000, "planned", iso(later)]]);
 });
 
+test("from the paperwork: the total gives the payments to the kuruş, the rate is worked out, and the money landed stays picked", async ({ page }) => {
+  await enterDemo(page);
+  const form = await newDebt(page);
+  await form.getByRole("button", { name: "Bank", exact: true }).click();
+  await form.getByLabel("Bank", { exact: true }).fill("Garanti");
+  await form.getByLabel("Amount", { exact: true }).fill("25000");
+  const borrowed = new Date();
+  borrowed.setMonth(borrowed.getMonth() - 1, 16);
+  await form.getByLabel("Borrowed on").fill(typed(iso(borrowed)));
+  await form.getByLabel("Borrowed on").press("Tab");
+  // picked by hand after the date: it stays picked
+  const landed = form.getByLabel("Money landed in");
+  // not the first account, which a date in the future would put back
+  const picked = await landed.locator("option").nth(2).getAttribute("value");
+  await landed.selectOption(picked!);
+  await form.getByRole("radio", { name: "Monthly installments: I know the payments" }).check();
+  await form.getByLabel("Number of payments").fill("3");
+
+  // nothing typed yet: what was borrowed, split three ways
+  await expect(form.getByLabel("Monthly payment", { exact: true })).toHaveValue("8333.33");
+  await expect(form.getByLabel("Total to repay")).toHaveValue("25000");
+
+  // a total below what was borrowed can't be saved
+  await form.getByLabel("Total to repay").fill("24000");
+  await expect(form.locator("[data-debt-known-error]")).toContainText("less than the ₺25,000.00 borrowed");
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  // the paperwork's total: the monthly payment follows, the last takes the kuruş left over
+  await form.getByLabel("Total to repay").fill("27831.67");
+  await expect(form.getByLabel("Monthly payment", { exact: true })).toHaveValue("9277.22");
+  await expect(form.locator("[data-debt-known-payments]")).toContainText("₺9,277.23");
+  await expect(form.locator("[data-debt-known-rate]")).toContainText("5.563% a month");
+  await expect(form.locator("[data-debt-known-rate]")).toContainText("₺2,831.67 of interest");
+
+  // a payment typed by hand moves the total
+  await form.getByRole("button", { name: "Edit each payment" }).click();
+  await form.getByLabel("Payment 1", { exact: true }).fill("9277.23");
+  await expect(form.getByLabel("Total to repay")).toHaveValue("27831.68");
+  await form.getByLabel("Payment 1", { exact: true }).fill("9277.22");
+  await expect(form.getByLabel("Total to repay")).toHaveValue("27831.67");
+  await expect(landed).toHaveValue(picked!);
+  await page.getByRole("button", { name: "Save" }).click();
+
+  const pane = page.locator("[data-loan-pane]");
+  await expect(pane).toContainText("Garanti");
+  const first = new Date(borrowed);
+  first.setMonth(first.getMonth() + 1, 16);
+  const due = (n: number) => {
+    const d = new Date(first);
+    d.setMonth(d.getMonth() + n, 16);
+    return iso(d);
+  };
+  await expect
+    .poll(async () => {
+      const s = await store(page);
+      const loan = s.loans.find((l) => l.name === "Garanti");
+      return s.transactions
+        .filter((t) => t.loanId === loan?.id)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+        .map((t) => [t.direction, t.amount, t.dueDate, t.direction === "income" ? t.accountId === picked : null]);
+    })
+    .toEqual([
+      ["income", 25000, iso(borrowed), true],
+      ["expense", 9277.22, due(0), null],
+      ["expense", 9277.22, due(1), null],
+      ["expense", 9277.23, due(2), null],
+    ]);
+});
+
 test("lent to a person: owed to you, in its own list, and the summary says so", async ({ page }) => {
   await enterDemo(page);
   const form = await newDebt(page);

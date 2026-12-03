@@ -3,6 +3,7 @@ import { computeBalances } from "@/lib/domain/balances";
 import { buildCardBook, isIncome, isSpending } from "@/lib/domain/cards";
 import { loanProgress } from "@/lib/domain/debt";
 import { FxSnapshot } from "@/lib/domain/fx";
+import { planKnownPayments, splitTotal } from "@/lib/domain/knownPayments";
 import { addDays, addMonthsClamped, todayISO } from "@/lib/domain/recurrence";
 import { FALLBACK_USD_PER } from "@/lib/rates/fallback";
 import { withActivityLog } from "../activityLog";
@@ -170,6 +171,40 @@ describe("debts in the demo repo", () => {
     const money = txs.find((t) => t.amount === 12500)!;
     expect(money.loanId).toBeNull();
     expect(money.loanPrincipal).toBeUndefined();
+  });
+});
+
+describe("a debt entered from its paperwork", () => {
+  it("plans each payment as given, the first a month after borrowing, and its money lands", async () => {
+    const { repo, enpara } = await fresh();
+    const result = planKnownPayments({ principal: 25000, payments: splitTotal(27831.67, 3, "TRY"), startDate: "2026-11-16", currency: "TRY" });
+    if ("error" in result) throw new Error(result.error);
+    const loan = await repo.createLoan({
+      name: "Garanti",
+      kind: "other",
+      currency: "TRY",
+      principal: 25000,
+      monthlyRatePct: result.plan.monthlyRatePct,
+      termMonths: 3,
+      startDate: "2026-11-16",
+      accountId: enpara,
+      categoryId: null,
+      autoComplete: false,
+      scheduleKind: "custom",
+      customInstalments: result.plan.payments,
+      counterparty: "Garanti",
+      depositAccountId: enpara,
+      fxSnapshot: snapshot,
+    });
+    const txs = (await repo.listTransactions()).filter((t) => t.loanId === loan.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    expect(txs.map((t) => [t.direction, t.amount, t.dueDate, t.status])).toEqual([
+      ["income", 25000, "2026-11-16", "completed"],
+      ["expense", 9277.22, "2026-12-16", "planned"],
+      ["expense", 9277.22, "2027-01-16", "planned"],
+      ["expense", 9277.23, "2027-02-16", "planned"],
+    ]);
+    const stored = (await repo.listLoans()).find((l) => l.id === loan.id)!;
+    expect(stored).toMatchObject({ scheduleKind: "custom", monthlyRatePct: 5.563, customInstalments: [9277.22, 9277.22, 9277.23] });
   });
 });
 
