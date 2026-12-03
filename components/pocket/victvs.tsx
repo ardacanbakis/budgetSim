@@ -5,6 +5,7 @@ import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AddModal, MarkPaidModal, PasteModal, sessionPatch, typeBadgeTone } from "@/app/(app)/victvs/page";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { useVictvsForecast, VictvsForecastView } from "@/components/victvsForecast";
+import { RemittanceModal } from "@/components/victvsRemittance";
 import { useRepo } from "@/lib/data/provider";
 import {
   KEYS,
@@ -21,6 +22,7 @@ import { snapshotFromTable } from "@/lib/domain/fx";
 import { sumAmounts } from "@/lib/domain/money";
 import { todayISO } from "@/lib/domain/recurrence";
 import { useI18n } from "@/lib/i18n";
+import { ParsedRemittance } from "@/lib/domain/victvsRemittance";
 import { dayDate } from "@/lib/ui/pocket/dayGroups";
 import { formatSigned } from "@/lib/ui/pocket/format";
 import { POCKET_KEYS, usePocketFlag } from "@/lib/ui/pocket/prefs";
@@ -186,6 +188,8 @@ function VictvsScreen() {
   const [editing, setEditing] = useState<VictvsSession | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [payoutsOpen, setPayoutsOpen] = useState(false);
+  const [remitOpen, setRemitOpen] = useState(false);
+  const [remitPay, setRemitPay] = useState<{ sessions: VictvsSession[]; remittance: ParsedRemittance; key: number } | null>(null);
 
   // ?add=session: open the form once, then take the parameter off the URL
   const addParam = params.get("add") === "session";
@@ -323,6 +327,9 @@ function VictvsScreen() {
               <button type="button" onClick={() => setAddOpen(true)} aria-haspopup="dialog" className={primaryButton}>
                 <Icon name="plus" size={18} />
                 {t("victvs.addSession")}
+              </button>
+              <button type="button" onClick={() => setRemitOpen(true)} aria-haspopup="dialog" className={`${secondaryButton} col-span-2`} data-remit-open>
+                {t("victvs.remitButton")}
               </button>
             </div>
           </section>
@@ -614,6 +621,44 @@ function VictvsScreen() {
           showSnack(t("pocket.lists.markedPaid", { amount: usd(total) }));
         }}
       />
+
+      <RemittanceModal
+        open={remitOpen}
+        sessions={all}
+        typeTone={typeBadgeTone}
+        onClose={() => setRemitOpen(false)}
+        onMarkPaid={(chosen, remittance) => {
+          setRemitOpen(false);
+          setRemitPay({ sessions: chosen, remittance, key: Date.now() });
+        }}
+      />
+
+      {remitPay ? (
+        <MarkPaidModal
+          key={remitPay.key}
+          open
+          onClose={() => setRemitPay(null)}
+          sessions={remitPay.sessions}
+          defaultAccountId={settings.data?.victvsAccountId ?? null}
+          initialPaymentDate={remitPay.remittance.paymentDate ?? undefined}
+          remittedUsd={remitPay.remittance.currency && remitPay.remittance.currency !== "USD" ? null : remitPay.remittance.amount}
+          onConfirm={async (accountId, paymentDate, receivedAmount, categoryId, legacy) => {
+            const total = sumAmounts("USD", remitPay.sessions.map((s) => s.amount));
+            await markPaid.mutateAsync({
+              sessionIds: remitPay.sessions.map((s) => s.id),
+              accountId,
+              paymentDate,
+              receivedAmount,
+              totalUsd: total,
+              categoryId,
+              fxSnapshot: rates.data ? snapshotFromTable(rates.data) : null,
+              legacy,
+            });
+            setRemitPay(null);
+            showSnack(t("pocket.lists.markedPaid", { amount: usd(total) }));
+          }}
+        />
+      ) : null}
     </PocketPage>
   );
 }

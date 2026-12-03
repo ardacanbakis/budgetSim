@@ -1,9 +1,20 @@
 import { expect, Locator, Page, test } from "@playwright/test";
 import { pinRates } from "./support/rates";
 
-// the same rates in every run, offline or in CI (see support/rates.ts)
+/**
+ * The demo seeds its data on days of the current month (sessions on the
+ * 4th, spending on the 2nd, a card due on the 15th), so what's owed, booked
+ * ahead or on this statement depends on today. Every test runs on the same
+ * day — mid-month, so each of those days has a side — and demoMonths()
+ * reads its months from it, not from the machine's clock.
+ */
+const TODAY = new Date(2026, 9, 17, 12, 0, 0);
+
+// the same rates and the same day in every run, offline or in CI (see support/rates.ts)
 test.beforeEach(async ({ page }) => {
   await pinRates(page);
+  // the clock keeps ticking from TODAY, so timers and animations run as usual
+  await page.clock.install({ time: TODAY });
 });
 
 /**
@@ -87,9 +98,9 @@ const sheet = (page: Page) => page.getByRole("dialog");
 const bar = (page: Page) => page.locator("[data-selection-bar]");
 const sessionRow = (page: Page, no: string) => page.locator(`[data-session-row="${no}"]`);
 
-/** yyyy-mm of this month and the one before, as the demo seeds them. */
+/** yyyy-mm of this month and the one before, as the demo seeds them on TODAY. */
 function demoMonths() {
-  const now = new Date();
+  const now = TODAY;
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const lastDay = new Date(last.getFullYear(), last.getMonth() + 1, 0).getDate();

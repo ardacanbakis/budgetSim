@@ -21,6 +21,7 @@ import * as planCards from "./planCards";
 import * as realTerms from "./realTerms";
 import * as reminders from "./reminders";
 import * as victvsForecast from "./victvsForecast";
+import * as remittance from "./remittance";
 import * as gadgets from "./gadgets";
 import * as fixFile from "./fixFile";
 
@@ -598,6 +599,7 @@ export const en = {
   },
   victvs: {
     ...victvsForecast.en,
+    ...remittance.en,
     forecastTitle: "Forecast",
     forecastSeasonal: "Each month from the same month in earlier years ({months} months of history).",
     forecastRecent: "Less than a year of history: months without an earlier year use your recent months.",
@@ -1905,6 +1907,7 @@ export const tr: Dictionary = {
   },
   victvs: {
     ...victvsForecast.tr,
+    ...remittance.tr,
     forecastTitle: "Tahmin",
     forecastSeasonal: "Her ay, önceki yılların aynı ayından ({months} aylık geçmiş).",
     forecastRecent: "Geçmiş bir yıldan kısa: önceki yılı olmayan aylar son aylarınızdan hesaplanır.",
