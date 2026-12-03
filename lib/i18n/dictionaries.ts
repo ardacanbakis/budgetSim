@@ -24,6 +24,7 @@ import * as victvsForecast from "./victvsForecast";
 import * as remittance from "./remittance";
 import * as gadgets from "./gadgets";
 import * as fixFile from "./fixFile";
+import * as assets from "./assets";
 
 export const en = {
   common: {
@@ -577,6 +578,7 @@ export const en = {
     monthOrder_oldest: "Oldest first",
   },
   timeline: timeline.en,
+  assets: assets.en,
   debts: debts.en,
   fixfile: fixFile.en,
   gadgets: gadgets.en,
@@ -832,6 +834,7 @@ export const en = {
     tab_cashflow: "Cash flow",
     tab_spending: "Spending",
     tab_networth: "Net worth",
+    tab_assets: "Assets",
     netWorthHistory: "Net worth over time",
     snapshotNow: "Snapshot now",
     snapshotHint: "A snapshot freezes today's balances and rates; one is taken automatically each month.",
@@ -1885,6 +1888,7 @@ export const tr: Dictionary = {
     monthOrder_oldest: "Önce en eski",
   },
   timeline: timeline.tr,
+  assets: assets.tr,
   debts: debts.tr,
   fixfile: fixFile.tr,
   gadgets: gadgets.tr,
@@ -2140,6 +2144,7 @@ export const tr: Dictionary = {
     tab_cashflow: "Nakit akışı",
     tab_spending: "Harcama",
     tab_networth: "Varlık",
+    tab_assets: "Varlık geçmişi",
     netWorthHistory: "Zaman içinde toplam varlık",
     snapshotNow: "Şimdi kaydet",
     snapshotHint: "Anlık görüntü bugünün bakiye ve kurlarını dondurur; her ay otomatik alınır.",

@@ -45,6 +45,11 @@ import { replaceQuery } from "@/lib/ui/shallowUrl";
 import { parseTab } from "@/lib/ui/urlTab";
 import { usePocket } from "@/lib/ui/usePocket";
 
+const AssetsTab = dynamic(() => import("@/components/assetsTab").then((m) => m.AssetsTab), {
+  ssr: false,
+  loading: () => <Spinner />,
+});
+
 const PocketTimeline = dynamic(() => import("@/components/pocket/timeline").then((m) => m.PocketTimeline), {
   ssr: false,
   loading: () => <Spinner />,
@@ -76,7 +81,7 @@ const TREND_SLOTS = [
   "var(--viz-series-5)",
 ];
 
-const REPORTS = ["timeline", "cashflow", "spending", "networth"] as const;
+const REPORTS = ["timeline", "cashflow", "spending", "networth", "assets"] as const;
 type Report = (typeof REPORTS)[number];
 
 export default function ReportsPage() {
@@ -92,8 +97,9 @@ export default function ReportsPage() {
  * One report at a time, picked at the top and kept in the URL (?tab=):
  * the Timeline first and by default (?account= picks its account), then
  * Cash flow (this year's in and out, month by month), Spending (category
- * trends and income sources) and Net worth (its history, the currency
- * allocation and FX conversions). Switching replaces the history entry
+ * trends and income sources), Net worth (its history, the currency
+ * allocation and FX conversions) and Assets (each asset's amount and value
+ * month by month, and what moved it). Switching replaces the history entry
  * (replaceQuery), as the Transactions tabs do. In Pocket the Timeline is
  * Pocket's own (components/pocket/timeline.tsx) and the picker a segmented
  * control; the other reports keep their Classic markup there.
@@ -145,11 +151,26 @@ function ReportsScreen() {
       <TimelineTab key={account ?? ""} tabs={picker} accountParam={account} />
     );
   }
+  if (report === "assets") {
+    return (
+      <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1700px]" data-report="assets">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{t("reports.title")}</h1>
+          <Button variant="ghost" className="no-print pocket:hidden" onClick={() => window.print()}>
+            🖶 {t("exports.printReport")}
+          </Button>
+        </div>
+        {picker}
+        <AssetsTab />
+      </div>
+    );
+  }
   return <ReportBody report={report} picker={picker} />;
 }
 
-/** Cash flow, Spending or Net worth: the figures every one of them reads, and its own cards. */
-function ReportBody({ report, picker }: { report: Exclude<Report, "timeline">; picker: ReactNode }) {
+/** Cash flow, Spending or Net worth: the figures every one of them reads, and its own cards.
+ * Assets has its own screen (components/assetsTab.tsx), which reads its own. */
+function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "assets">; picker: ReactNode }) {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const { displayCurrency } = useApp();

@@ -92,6 +92,7 @@ test.describe("Timeline report", () => {
       "Cash flow",
       "Spending",
       "Net worth",
+      "Assets",
     ]);
     await expect(timelineTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();

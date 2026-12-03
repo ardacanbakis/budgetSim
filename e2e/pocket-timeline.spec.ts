@@ -77,7 +77,7 @@ const more = (page: Page, name: RegExp) => page.getByRole("button", { name });
 /** The report picker's buttons each on one line, and nothing wider than the screen. */
 async function segmentFits(page: Page, width: number) {
   const buttons = await reports(page).getByRole("button").all();
-  expect(buttons).toHaveLength(4);
+  expect(buttons).toHaveLength(5);
   for (const b of buttons) {
     const lines = await b.evaluate((el) => {
       const range = document.createRange();
@@ -95,7 +95,7 @@ test.describe("Pocket timeline", () => {
   test("the first of Reports' reports and the one it opens on; the old address lands there", async ({ page }) => {
     await enterPocket(page, { path: "/reports" });
     const timeline = reports(page).getByRole("button", { name: "Timeline" });
-    await expect(reports(page).getByRole("button")).toHaveText(["Timeline", "Cash flow", "Spending", "Net worth"]);
+    await expect(reports(page).getByRole("button")).toHaveText(["Timeline", "Cash flow", "Spending", "Net worth", "Assets"]);
     await expect(timeline).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("h1[data-pocket-title]")).toHaveText("Reports");
     await expect(today(page)).toBeAttached();
@@ -267,9 +267,9 @@ test.describe("Pocket timeline, lira runway", () => {
 test.describe("Pocket timeline, widths and Turkish", () => {
   for (const width of [390, 402, 440]) {
     for (const locale of [undefined, "tr"] as const) {
-      test(`the four reports fit ${width}px${locale ? " in Turkish" : ""}`, async ({ page }) => {
+      test(`the five reports fit ${width}px${locale ? " in Turkish" : ""}`, async ({ page }) => {
         await enterPocket(page, { width, locale });
-        if (locale) await expect(reports(page).getByRole("button")).toHaveText(["Zaman tüneli", "Nakit akışı", "Harcama", "Varlık"]);
+        if (locale) await expect(reports(page).getByRole("button")).toHaveText(["Zaman tüneli", "Nakit akışı", "Harcama", "Varlık", "Varlık geçmişi"]);
         await expect(today(page)).toBeAttached();
         await segmentFits(page, width);
       });
