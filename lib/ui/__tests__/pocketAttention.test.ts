@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDemoSeed } from "@/lib/data/demoSeed";
 import { Account, Transaction } from "@/lib/data/types";
-import { buildCardBook } from "@/lib/domain/cards";
+import { buildCardBook, cardSchedule } from "@/lib/domain/cards";
 import { cardStandings, findDueCardPayments } from "@/lib/domain/purchases";
 import { todayISO } from "@/lib/domain/recurrence";
 import {
@@ -260,5 +260,33 @@ describe("statementFigure", () => {
     const idle = account("idle", "credit_card");
     const idleBook = buildCardBook([idle], []);
     expect(statementFigure(idle, idleBook, today, [])).toEqual({ amount: 0, totalOwed: 0, monthsToGo: 0, next: null });
+  });
+
+  it("shows the statement you expect this month when it's more than the charges tracked, as the schedule does", () => {
+    const card = account("card", "credit_card", { paymentDay: 20 });
+    const bank = account("bank");
+    const accounts = [bank, card];
+    // an installment due by this month's payment day: all the app can see
+    const ledger = [tx("card", "2026-10-18", 400, { purchaseId: "p1" })];
+    const estimate = (amount: number, notedOn: string) => ({
+      id: `e-${amount}`,
+      accountId: "card",
+      month: "2026-10",
+      amount,
+      notedOn,
+      createdAt: `${notedOn}T00:00:00.000Z`,
+    });
+    const book = buildCardBook(accounts, ledger, [estimate(900, "2026-10-01")]);
+    const due = findDueCardPayments(accounts, book, today);
+    expect(due[0].suggestedAmount).toBe(400);
+    const figure = statementFigure(card, book, today, due);
+    expect(figure.amount).toBe(900);
+    expect(figure.amount).toBe(cardSchedule(book, "card", "2026-10")[0].total);
+    // what's owed is only what's been charged
+    expect(figure.totalOwed).toBe(400);
+
+    // an expectation below the charges tracked doesn't lower it
+    const low = buildCardBook(accounts, ledger, [estimate(100, "2026-10-01")]);
+    expect(statementFigure(card, low, today, findDueCardPayments(accounts, low, today)).amount).toBe(400);
   });
 });

@@ -20,9 +20,10 @@ import { isTransferLanding } from "./dayGroups";
  *     second part a statement missed on the 15th would vanish until next
  *     month's countdown, as cardsDueSoon only looks forward.
  * - statementFigure(card, book, today, duePayments) → { amount, totalOwed, monthsToGo }:
- *   amount is what recording a payment now would suggest (the Cards page's
- *   figure): the findDueCardPayments suggestedAmount, else this month's line
- *   of cardSchedule, else 0. totalOwed is book.owed; monthsToGo counts
+ *   amount is what this month's statement comes to: while it's unpaid, the
+ *   findDueCardPayments suggestedAmount or the statement you expect for this
+ *   month (CardBook.expected), whichever is more; else this month's line of
+ *   cardSchedule, else 0. totalOwed is book.owed; monthsToGo counts
  *   cardSchedule months from this one.
  * - overdueCount(listed, today): planned rows past their date, a transfer once.
  * - isLongOverdue(tx, today): due more than LEGACY_AGE_MONTHS ago, the rule
@@ -62,7 +63,10 @@ export function statementFigure(
   const thisMonth = today.slice(0, 7);
   const schedule = cardSchedule(book, card.id, thisMonth);
   const due = duePayments.find((d) => d.account.id === card.id);
-  const amount = due ? due.suggestedAmount : schedule[0]?.month === thisMonth ? schedule[0].total : 0;
+  // a statement you've said to expect counts, as it does on the Cards page:
+  // the tracked charges are only what the app can see of it
+  const expected = book.expected(card.id, thisMonth)?.amount ?? 0;
+  const amount = due ? Math.max(due.suggestedAmount, expected) : schedule[0]?.month === thisMonth ? schedule[0].total : 0;
   return { amount, totalOwed: book.owed(card.id, today), monthsToGo: schedule.length, next: nextCardPayment(book, card, today) };
 }
 
