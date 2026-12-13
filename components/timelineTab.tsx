@@ -57,7 +57,7 @@ const segmentClass = (on: boolean) =>
   }`;
 
 /**
- * The Timeline, the first of Reports' reports (/reports?tab=timeline): what
+ * The Timeline, one of Reports' reports (/reports?tab=timeline): what
  * happened and what is planned on one axis, from lib/domain/timeline.ts.
  * `tabs` is the page's report picker.
  *
