@@ -33,6 +33,7 @@ import { pocketable } from "@/components/pocket/pocketable";
 import { RecentChanges, useLastChange } from "@/components/history";
 import { HistoryUpcoming } from "@/components/historyUpcoming";
 import { MiddlemanModal, middlemanTargets } from "@/components/middlemanModal";
+import { SellGoldModal, goldSaleTargets } from "@/components/sellGoldModal";
 import { CompleteModal, EditModal } from "@/components/txModals";
 import { snapshotFromTable } from "@/lib/domain/fx";
 
@@ -97,6 +98,7 @@ function PortfolioScreen() {
   const [latestFirst, setLatestFirst] = useState(true);
   const [adjusting, setAdjusting] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [selling, setSelling] = useState(false);
   // a row of the account's history being edited or completed
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [completingTx, setCompletingTx] = useState<Transaction | null>(null);
@@ -646,6 +648,15 @@ function PortfolioScreen() {
                       ⇄ {t("middleman.button")}
                     </Button>
                   ) : null}
+                  {/* gold the kuyumcu turns into cash */}
+                  {!selected.archived &&
+                  selected.kind === "gold" &&
+                  (balances.get(selected.id) ?? 0) > 0 &&
+                  goldSaleTargets(accounts.data ?? []).length > 0 ? (
+                    <Button variant="ghost" onClick={() => setSelling(true)}>
+                      🪙 {t("goldSale.button")}
+                    </Button>
+                  ) : null}
                   <Button variant="ghost" onClick={() => setEditing(selected)}>
                     {t("common.edit")}
                   </Button>
@@ -659,7 +670,7 @@ function PortfolioScreen() {
               </div>
 
               {mixed(selected) ? (
-                <div className="border-b border-[var(--edge-soft)]">
+                <div className="border-b border-[var(--edge-soft)]" data-account-holdings>
                   <p className="px-4 pt-3 text-[10px] font-medium uppercase tracking-wide text-zinc-400">{t("gold.holdings")}</p>
                   <HoldingsList holdings={selected.holdings!} prices={rates.data?.goldTry} />
                 </div>
@@ -724,6 +735,13 @@ function PortfolioScreen() {
       />
 
       <MiddlemanModal from={converting ? selected : null} open={converting && selected != null} onClose={() => setConverting(false)} />
+
+      <SellGoldModal
+        from={selling ? selected : null}
+        balance={selected ? (balances.get(selected.id) ?? 0) : 0}
+        open={selling && selected != null}
+        onClose={() => setSelling(false)}
+      />
 
       <AdjustBalanceModal
         open={adjusting && selected != null}

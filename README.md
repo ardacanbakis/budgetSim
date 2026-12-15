@@ -114,6 +114,28 @@ server or account needed.
 - **Gold** is valued at a dealer's buying price (alış). A gold account can hold
   a mix (`lib/domain/gold.ts`); it stays in gram gold, with each holding worth
   its quantity × its own price ÷ the gram price.
+- **Selling gold for cash** ("Sell for cash" on a gold account) moves grams or
+  whole coins out and the money into a cash account
+  (`lib/domain/goldSale.ts`). Coins are priced at their own price, premium
+  included, not at their weight in gram gold. A gold account's gold sits in
+  two pots that add up to its balance — its ledger and its `holdings` list —
+  and only the ledger can be moved by a transfer, so a sale does two things
+  that agree: the coin leaves `holdings` with the grams it was worth handed to
+  the opening balance (the balance is unchanged by that alone), then an
+  ordinary two-leg transfer sends exactly those grams out. The market price is
+  stored beside it, so the dealer's cut reads as the spread on a conversion
+  like any other.
+- **Reports → Assets** reads each asset month by month: how much of it you
+  held, what a unit was worth, and the split of the change into money you put
+  in or took out and the price moving — exactly, since
+  `q₁r₁ − q₀r₀ = (q₁−q₀)·r₁ + q₀·(r₁−r₀)` (`lib/domain/assetTimeline.ts`). The
+  amounts come from the ledger, so they're the real holdings on the day. The
+  past rates are merged from what the app already knows: the daily market
+  series of `/api/rate-history` (TRY, EUR, BTC), every monthly net-worth
+  snapshot, and every completed transaction's frozen `fx_snapshot`. **Gold has
+  no public history source**, so its past rests on your own snapshots — one is
+  taken on the first app open of each month, and months the rates don't reach
+  are marked `≈`.
 
 ## Money & conventions
 

@@ -145,5 +145,8 @@ export const SHORT_THRESHOLD_KEY = "renovator-short-threshold";
  */
 export const REPORT_LEGACY_KEY = "renovator-report-legacy";
 
+/** Reports → Assets: how many months of asset history the charts open on. */
+export const ASSETS_MONTHS_KEY = "renovator-assets-months";
+
 /** Collapse every year but the current one when a history list first opens. */
 export const COLLAPSE_HISTORY_KEY = "renovator-collapse-history";

@@ -2,6 +2,7 @@ import { addMonthsClamped, todayISO } from "@/lib/domain/recurrence";
 import { amortizationSchedule } from "@/lib/domain/loan";
 import { buildPurchaseTransactionSpecs } from "@/lib/domain/purchases";
 import { FALLBACK_USD_PER } from "@/lib/rates/fallback";
+import { UsdPerMap } from "@/lib/domain/fx";
 import {
   Account,
   ActivityEntry,
@@ -269,14 +270,29 @@ export function buildDemoSeed(): DemoStore {
     { id: uuid(), name: "Emergency fund", accountId: usdAcc.id, targetAmount: 10000, targetDate: addMonthsClamped(today, 6), createdAt: nowIso },
   ];
 
-  // a few months of net-worth history so the reports chart has a line to draw
-  const snapshots: NetWorthSnapshot[] = [-4, -3, -2, -1].map((i, idx) => ({
-    id: uuid(),
-    snapshotDate: addMonthsClamped(today, i),
-    balances: {},
-    usdPer: FALLBACK_USD_PER,
-    totalUsd: 15200 + idx * 850 + (idx % 2 === 0 ? -240 : 310),
-  }));
+  // A year of net-worth history, so the reports charts have a line to draw —
+  // and rates that moved, since a flat year would make Reports → Assets say
+  // nothing. Walking back from today's fallback table: the lira a little
+  // stronger each month back, gold and bitcoin a little cheaper, the euro
+  // roughly where it is. The demo's own transactions all completed today
+  // (completedAt), so these snapshots are the only past rates it has.
+  const pastUsdPer = (monthsAgo: number): UsdPerMap => ({
+    USD: 1,
+    TRY: FALLBACK_USD_PER.TRY! * 1.022 ** monthsAgo,
+    EUR: FALLBACK_USD_PER.EUR! * (1 - 0.002 * monthsAgo),
+    BTC: FALLBACK_USD_PER.BTC! / 1.021 ** monthsAgo,
+    XAU_G: FALLBACK_USD_PER.XAU_G! / 1.018 ** monthsAgo,
+  });
+  const snapshots: NetWorthSnapshot[] = Array.from({ length: 12 }, (_, idx) => {
+    const monthsAgo = 12 - idx;
+    return {
+      id: uuid(),
+      snapshotDate: addMonthsClamped(today, -monthsAgo),
+      balances: {},
+      usdPer: pastUsdPer(monthsAgo),
+      totalUsd: Math.round(14100 + idx * 310 + (idx % 2 === 0 ? -240 : 310)),
+    };
+  });
 
   // the Gadgets page: one countdown and one count since, so both kinds show
   const year = Number(today.slice(0, 4));

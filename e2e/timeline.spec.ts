@@ -93,6 +93,7 @@ test.describe("Timeline report", () => {
       "Cash flow",
       "Spending",
       "Net worth",
+      "Assets",
     ]);
     // Reports opens on Monthly (e2e/monthly.spec.ts)
     await expect(timelineTab(page)).toHaveAttribute("aria-selected", "false");
