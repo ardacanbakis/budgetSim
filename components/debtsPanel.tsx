@@ -8,13 +8,13 @@ import { DebtModal, DeleteDebtModal, RecordDebtPaymentModal } from "@/components
 import { EntityChanges } from "@/components/history";
 import { HistoryUpcoming } from "@/components/historyUpcoming";
 import { PayoffSuggestionCard } from "@/components/payoffSuggestion";
-import { Badge, Button, Card, EmptyState, Spinner } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
 import { PlanCard } from "@/components/plannerCard";
 import { useApp } from "@/lib/data/provider";
 import { useAccounts, useLoans, useRates, useTransactions } from "@/lib/data/queries";
 import { Loan, Transaction } from "@/lib/data/types";
 import { Currency, formatAmount } from "@/lib/domain/currencies";
-import { DebtOverview, debtRows, loanProgress, repayingPurchase } from "@/lib/domain/debt";
+import { DebtOverview, debtRows, loanProgress, paidOffDebts, repayingPurchase } from "@/lib/domain/debt";
 import { convert, UsdPerMap } from "@/lib/domain/fx";
 import { useI18n } from "@/lib/i18n";
 import { useFormatDate } from "@/lib/useFormatDate";
@@ -33,6 +33,9 @@ import { replaceQuery } from "@/lib/ui/shallowUrl";
  *   Delete.
  * - TrackedLoansCard: the tracked loans as links, beside the simulator on
  *   Plan's Loan simulator tab.
+ * - PaidOffDebts: the debts with nothing left, behind a "Show paid off"
+ *   button under the open ones (Classic and Pocket alike), each opening as
+ *   any debt does.
  *
  * Pocket draws its own (components/pocket/loanDetail.tsx). Both read a loan
  * through loanProgress (lib/domain/debt.ts), as computeDebtOverview does.
@@ -222,7 +225,11 @@ export function LoanPane({
               {loanIcon(loan)} {loan.name}
             </span>
             <Badge tone="sky">{t(`loans.${loan.kind}`)}</Badge>
-            <Badge tone={lent ? "green" : "red"}>{lent ? t("debts.lentBadge") : t("debts.oweBadge")}</Badge>
+            {remaining <= 0.005 && paidAmount > 0 ? (
+              <Badge tone="green">{t("debts.paidOffBadge")}</Badge>
+            ) : (
+              <Badge tone={lent ? "green" : "red"}>{lent ? t("debts.lentBadge") : t("debts.oweBadge")}</Badge>
+            )}
           </div>
           {loan.counterparty && loan.counterparty !== loan.name ? <div className="text-sm text-zinc-500">{loan.counterparty}</div> : null}
           <div className="mt-1 text-xs text-zinc-500">{once || !(loan.monthlyRatePct > 0) ? (lent ? t("debts.leftToGet") : t("debts.leftToPay")) : t("loans.remaining")}</div>
@@ -394,5 +401,68 @@ export function TrackedLoansCard() {
         </ul>
       )}
     </PlanCard>
+  );
+}
+
+/**
+ * Debts repaid in full (or got back in full), hidden until asked for: a
+ * button under the open debts shows them, newest first, each with what was
+ * repaid and when the last payment was. Nothing shows when there are none.
+ */
+export function PaidOffDebts({ onOpen, activeId, className }: { onOpen: (id: string) => void; activeId?: string | null; className?: string }) {
+  const { t, locale } = useI18n();
+  const fmtDate = useFormatDate();
+  const loans = useLoans();
+  const transactions = useTransactions();
+  const via = useViaCard();
+  const [shown, setShown] = useState(false);
+  const done = useMemo(() => paidOffDebts(loans.data ?? [], transactions.data ?? [], via), [loans.data, transactions.data, via]);
+  if (done.length === 0) return null;
+  return (
+    <div className={className} data-paid-off>
+      <button
+        type="button"
+        aria-expanded={shown}
+        onClick={() => setShown(!shown)}
+        className="px-1 py-1.5 text-sm text-teal-600 hover:underline dark:text-teal-400"
+        data-paid-off-toggle
+      >
+        {shown ? t("debts.paidOffHide") : t("debts.paidOffShow", { count: done.length })}
+      </button>
+      {shown ? (
+        <Card className="mt-1">
+          <CardHeader title={t("debts.paidOff")} />
+          <ul className="space-y-0.5 p-2" data-paid-off-list>
+            {done.map(({ loan, paidAmount, endDate }) => (
+              <li key={loan.id}>
+                <button
+                  type="button"
+                  aria-pressed={activeId === loan.id}
+                  onClick={() => onOpen(loan.id)}
+                  data-paid-off-row={loan.name}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition-colors ${
+                    activeId === loan.id ? "bg-teal-50 ring-1 ring-teal-500/40 dark:bg-teal-950" : "hover:bg-[var(--edge-soft)]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="text-base">{loanIcon(loan)}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{loan.name}</span>
+                      <span className="block truncate text-[11px] text-zinc-400">
+                        {t(loan.direction === "lent" ? "debts.paidOffLineLent" : "debts.paidOffLine", {
+                          amount: formatAmount(paidAmount, loan.currency, locale),
+                          date: endDate ? fmtDate(endDate) : "—",
+                        })}
+                      </span>
+                    </span>
+                  </span>
+                  <Badge tone="green">✓ {t("debts.paidOffBadge")}</Badge>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+    </div>
   );
 }

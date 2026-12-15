@@ -1,3 +1,4 @@
+import type { PaymentPlan } from "@/lib/domain/debt";
 import { Currency } from "@/lib/domain/currencies";
 import { FxSnapshot } from "@/lib/domain/fx";
 import { BackfillMode } from "@/lib/domain/materialize";
@@ -184,7 +185,7 @@ export interface NewLoan {
 export type NewTimer = Pick<DateTimer, "name" | "kind" | "targetAt">;
 export type NewRateAlert = Pick<RateAlert, "fromUnit" | "toUnit" | "direction" | "threshold">;
 
-/** What can change on a debt once it exists; the schedule's shape stays. */
+/** What can change on a debt once it exists. */
 export interface LoanPatch {
   name?: string;
   kind?: LoanKind;
@@ -198,6 +199,14 @@ export interface LoanPatch {
   payoffDate?: string | null;
   /** present = re-plan: a purchase repays it (its own planned payments go), or null for its own payments again */
   purchaseId?: string | null;
+  /**
+   * the payments written by hand (lib/domain/debt.ts loanWithPlan): what was
+   * borrowed and when, and each payment's day and amount. It becomes a
+   * `custom` schedule; every planned repayment is replaced by the plan's
+   * payments not yet made, a recurring item planning them goes, and the
+   * money's own row follows a new amount or date.
+   */
+  plan?: PaymentPlan;
 }
 
 /**

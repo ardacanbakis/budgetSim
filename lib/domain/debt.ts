@@ -2,10 +2,11 @@ import { Account, Loan, LoanDirection, Purchase, Transaction, TxDirection } from
 import { buildCardBook, CardBook } from "./cards";
 import { Currency } from "./currencies";
 import { convert, UsdPerMap } from "./fx";
+import { KnownPaymentsError, planKnownPayments } from "./knownPayments";
 import { buildSchedule, ScheduleResult } from "./loanSchedule";
 import { roundTo } from "./money";
 import { purchaseProgress } from "./purchases";
-import { addDays } from "./recurrence";
+import { addDays, addMonthsClamped } from "./recurrence";
 
 /**
  * Debts, in both directions: what you borrowed (from a bank or a person) and
@@ -64,6 +65,7 @@ export function withDebtDefaults(loan: Omit<Loan, "direction" | "counterparty" |
     payAccountId: loan.payAccountId ?? null,
     payoffDate: loan.payoffDate ?? null,
     purchaseId: loan.purchaseId ?? null,
+    customDates: loan.customDates ?? null,
   };
 }
 
@@ -91,6 +93,7 @@ export function scheduleOf(loan: Loan): ScheduleResult {
     kkdfPct: loan.kkdfPct,
     bsmvPct: loan.bsmvPct,
     customInstalments: loan.customInstalments ?? undefined,
+    customDates: loan.customDates ?? null,
     payoffDate: loan.payoffDate,
   });
 }
@@ -364,4 +367,104 @@ export function replanRepayments(loan: Loan, transactions: readonly Transaction[
     remove: planned.filter((t) => t.dueDate >= today).map((t) => t.id),
     add: [...rows, ...(payoff ? payoffRow(payoff) : [])],
   };
+}
+
+/**
+ * A debt's payments as you write them yourself: what was borrowed and when,
+ * and each payment's day and amount, any number of them, on any days (a
+ * grace period, a skipped month, a bigger last one). LoanPatch.plan.
+ */
+export interface PaymentPlan {
+  principal: number;
+  startDate: string;
+  payments: { date: string; amount: number }[];
+}
+
+/**
+ * The debt as it is with this plan: a `custom` schedule of exactly these
+ * payments, the rate worked out from them (lib/domain/knownPayments.ts). A
+ * one-payment debt becomes an installment one; an early payoff is dropped,
+ * since the plan says when it ends. Payments are put in date order.
+ */
+export function loanWithPlan(loan: Loan, plan: PaymentPlan): { loan: Loan } | { error: KnownPaymentsError } {
+  const rows = [...plan.payments].sort((a, b) => a.date.localeCompare(b.date));
+  const monthly = rows.every((r, i) => r.date === addMonthsClamped(plan.startDate, i + 1));
+  const result = planKnownPayments({
+    principal: plan.principal,
+    payments: rows.map((r) => r.amount),
+    startDate: plan.startDate,
+    currency: loan.currency,
+    dates: monthly ? null : rows.map((r) => r.date),
+  });
+  if ("error" in result) return result;
+  const p = result.plan;
+  return {
+    loan: {
+      ...loan,
+      principal: plan.principal,
+      startDate: plan.startDate,
+      scheduleKind: "custom",
+      monthlyRatePct: p.monthlyRatePct,
+      termMonths: p.payments.length,
+      installment: p.payments[0],
+      customInstalments: p.payments,
+      customDates: monthly ? null : rows.map((r) => r.date),
+      kkdfPct: 0,
+      bsmvPct: 0,
+      payoffDate: null,
+      recurringTemplateId: null,
+    },
+  };
+}
+
+/**
+ * The payments a debt's own plan lists, for the editor: each with its day
+ * and amount, the first ones paid (as many as repayments were made, which is
+ * how loanProgress counts them).
+ */
+export function planRows(loan: Loan, transactions: readonly Transaction[]): { date: string; amount: number; paid: boolean }[] {
+  const schedule = scheduleOf(loan);
+  const done = debtRows(loan, transactions).repayments.filter((t) => t.status === "completed").length;
+  return schedule.rows.map((r, i) => ({ date: r.date, amount: r.payment, paid: i < done }));
+}
+
+/**
+ * After a plan is written: every planned repayment goes, and each payment of
+ * the new plan not yet covered by one made is planned. Paid rows stay as
+ * they are, so the first ones of the plan count as those.
+ */
+export function replanFromPlan(loan: Loan, transactions: readonly Transaction[]): RepaymentPlan {
+  const schedule = scheduleOf(loan);
+  const { repayments } = debtRows(loan, transactions);
+  const done = repayments.filter((t) => t.status === "completed").length;
+  const count = schedule.rows.length;
+  return {
+    remove: repayments.filter((t) => t.status === "planned").map((t) => t.id),
+    add: schedule.rows.slice(done).map((r) => ({ dueDate: r.date, amount: r.payment, description: `${loan.name} ${r.n}/${count}` })),
+  };
+}
+
+export interface PaidOffDebt {
+  loan: Loan;
+  /** what was repaid in all, in the debt's currency */
+  paidAmount: number;
+  /** the last repayment made, or the schedule's end */
+  endDate: string | null;
+}
+
+/**
+ * Debts with nothing left: repaid in full (or got back in full), newest
+ * first. A "when I can" debt with nothing repaid isn't one, nor is a debt
+ * with nothing to repay at all.
+ */
+export function paidOffDebts(loans: readonly Loan[], transactions: readonly Transaction[], via?: ViaCard): PaidOffDebt[] {
+  const out: PaidOffDebt[] = [];
+  for (const loan of loans) {
+    const p = loanProgress(loan, transactions, via);
+    if (p.remaining > 0.005 || !(p.paidAmount > 0)) continue;
+    const { repayments } = debtRows(loan, transactions);
+    const last = repayments.filter((t) => t.status === "completed").map((t) => t.dueDate).sort().at(-1) ?? null;
+    out.push({ loan, paidAmount: p.paidAmount, endDate: last ?? p.endDate });
+  }
+  return out.sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""));
 }

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FxSnapshot } from "@/lib/domain/fx";
-import { debtRows, repaymentDirection, replanRepayments, scheduleOf, withDebtDefaults } from "@/lib/domain/debt";
+import { debtRows, loanWithPlan, RepaymentPlan, repaymentDirection, replanFromPlan, replanRepayments, scheduleOf, withDebtDefaults } from "@/lib/domain/debt";
 import {
   computeMissingOccurrences,
   findAutoCompletable,
@@ -177,6 +177,8 @@ const loanFromRow = (r: Row): Loan => withDebtDefaults({
   kkdfPct: Number(r.kkdf_pct ?? 0),
   bsmvPct: Number(r.bsmv_pct ?? 0),
   customInstalments: Array.isArray(r.custom_instalments) ? (r.custom_instalments as number[]) : null,
+  // absent before migration 0027
+  customDates: Array.isArray(r.custom_dates) ? (r.custom_dates as string[]) : null,
   recurringTemplateId: r.recurring_template_id,
   // absent before migration 0019: a debt you owe, nothing else known
   direction: r.direction,
@@ -1392,9 +1394,9 @@ export class SupabaseRepo implements Repo {
       const { error } = await this.db.from("loans").update(row).eq("id", id);
       throwIf(error);
     }
-    const next: Loan = { ...current };
+    let next: Loan = { ...current };
     for (const key of Object.keys(patch) as (keyof LoanPatch)[]) {
-      if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
+      if (key !== "plan" && patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
     }
     const back = repaymentDirection(next);
     // the paying account carries what's still planned, the recurring item included
@@ -1420,13 +1422,51 @@ export class SupabaseRepo implements Repo {
         .neq("direction", back);
       throwIf(error);
     }
+    if (patch.plan) {
+      const written = loanWithPlan(next, patch.plan);
+      if ("error" in written) throw new Error(`the payment plan doesn't work: ${written.error}`);
+      next = written.loan;
+      const { error } = await this.db
+        .from("loans")
+        .update({
+          principal: next.principal,
+          start_date: next.startDate,
+          monthly_rate_pct: next.monthlyRatePct,
+          term_months: next.termMonths,
+          installment: next.installment,
+          schedule_kind: next.scheduleKind,
+          kkdf_pct: 0,
+          bsmv_pct: 0,
+          custom_instalments: next.customInstalments,
+          // only when there are dates, or were: a database without 0027 saves every monthly plan
+          ...(next.customDates || current.customDates ? { custom_dates: next.customDates ?? null } : {}),
+          recurring_template_id: null,
+          ...(current.payoffDate ? { payoff_date: null } : {}),
+        })
+        .eq("id", id);
+      throwIf(error);
+      // the money's own row says what was borrowed, and when
+      if (next.principal !== current.principal || next.startDate !== current.startDate) {
+        const { error: moneyError } = await this.db
+          .from("transactions")
+          .update({ amount: next.principal, due_date: next.startDate })
+          .eq("loan_id", id)
+          .neq("direction", back);
+        throwIf(moneyError);
+      }
+      const transactions = await this.listTransactions();
+      await this.replanLoan(next, replanFromPlan(next, transactions), transactions);
+      // the recurring item planned the old payments; the rows it made that were paid stay with the debt
+      if (current.recurringTemplateId) await this.deleteTemplate(current.recurringTemplateId, true);
+      return;
+    }
     if ("payoffDate" in patch || "purchaseId" in patch) await this.replanLoan(next);
   }
 
-  /** Applies replanRepayments: what's planned from here on, the recurring item's end with it. */
-  private async replanLoan(loan: Loan): Promise<void> {
-    const transactions = await this.listTransactions();
-    const plan = replanRepayments(loan, transactions, todayISO());
+  /** Applies replanRepayments (or a plan given): what's planned from here on, the recurring item's end with it. */
+  private async replanLoan(loan: Loan, given?: RepaymentPlan, known?: Transaction[]): Promise<void> {
+    const transactions = known ?? (await this.listTransactions());
+    const plan = given ?? replanRepayments(loan, transactions, todayISO());
     const template = loan.recurringTemplateId ? (await this.listTemplates()).find((t) => t.id === loan.recurringTemplateId) : undefined;
     const { repayments } = debtRows(loan, transactions);
     // a new row pays from where the debt is paid, filed where its repayments are
@@ -1668,6 +1708,7 @@ export class SupabaseRepo implements Repo {
       installment: l.installment, created_at: l.createdAt,
       schedule_kind: l.scheduleKind ?? "annuity", kkdf_pct: l.kkdfPct ?? 0, bsmv_pct: l.bsmvPct ?? 0,
       custom_instalments: l.customInstalments ?? null,
+      ...(l.customDates ? { custom_dates: l.customDates } : {}),
       ...(l.direction === "lent" ? { direction: "lent" } : {}),
       ...(l.counterparty ? { counterparty: l.counterparty } : {}),
       ...(l.depositAccountId ? { deposit_account_id: l.depositAccountId } : {}),

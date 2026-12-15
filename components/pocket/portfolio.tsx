@@ -47,6 +47,7 @@ import {
 } from "./accountDetail";
 import { Icon } from "./icons";
 import { LoanDetail, openLoan } from "./loanDetail";
+import { PaidOffDebts } from "@/components/debtsPanel";
 import { FitFigure, Money, PocketPage, Row, Section, SegmentRadios, SwitchTrack } from "./kit";
 
 /**
@@ -339,6 +340,7 @@ function PortfolioList({ urlView }: { urlView: PortfolioSegment | null }) {
           {t("debts.newDebt")}
         </button>
       ) : null}
+      {seg === "debts" ? <PaidOffDebts onOpen={(id) => openLoan(id, urlView)} /> : null}
       <DebtModal open={creatingDebt} onClose={() => setCreatingDebt(false)} onSaved={(id) => openLoan(id, urlView)} />
 
       {!anyShown ? (

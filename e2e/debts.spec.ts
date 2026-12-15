@@ -380,3 +380,79 @@ test("a cash advance on a card: the debt follows the card's installments and pla
   await page.getByRole("button", { name: "Save" }).click();
   await expect(pane.getByRole("button", { name: "Record a payment" })).toBeVisible();
 });
+
+test("the payment plan rewritten in Edit: fewer payments, a grace period, other amounts", async ({ page }) => {
+  await enterDemo(page);
+  const form = await newDebt(page);
+  await form.getByRole("button", { name: "Bank", exact: true }).click();
+  await form.getByLabel("Bank", { exact: true }).fill("Tansu Garanti");
+  await form.getByLabel("Amount", { exact: true }).fill("25000");
+  const borrowed = new Date();
+  borrowed.setMonth(borrowed.getMonth() - 1, 16);
+  await form.getByLabel("Borrowed on").fill(typed(iso(borrowed)));
+  await form.getByLabel("Borrowed on").press("Tab");
+  await form.getByRole("radio", { name: "Monthly installments: I know the payments" }).check();
+  await form.getByLabel("Number of payments").fill("3");
+  await form.getByLabel("Total to repay").fill("27831.67");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  const pane = page.locator("[data-loan-pane]");
+  await expect(pane).toContainText("Tansu Garanti");
+  await pane.getByRole("button", { name: "Edit" }).click();
+  await form.getByRole("button", { name: "Change the payments" }).click();
+  const editor = form.locator("[data-payplan-editor]");
+  await expect(editor.locator("[data-payplan-row]")).toHaveCount(3);
+
+  // two payments, the first two months after borrowing
+  const at = (months: number) => {
+    const d = new Date(borrowed);
+    d.setMonth(d.getMonth() + months, 16);
+    return iso(d);
+  };
+  await editor.getByRole("button", { name: "Remove payment 3" }).click();
+  await editor.getByLabel("Payment 2 · Date").fill(typed(at(3)));
+  await editor.getByLabel("Payment 2 · Date").press("Tab");
+  await editor.getByLabel("Payment 1 · Date").fill(typed(at(2)));
+  await editor.getByLabel("Payment 1 · Date").press("Tab");
+  await editor.getByLabel("Payment 1 · Amount").fill("13915.84");
+  await editor.getByLabel("Payment 2 · Amount").fill("13915.84");
+  await expect(editor.locator("[data-payplan-summary]")).toContainText("2 payments · ₺27,831.68 in all · ₺2,831.68 interest");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(pane).toContainText(`Last payment: ${at(3)}`);
+  await expect(pane).toContainText("Months 3 → 2");
+  await expect
+    .poll(async () => {
+      const s = await store(page);
+      const loan = s.loans.find((l) => l.name === "Tansu Garanti")!;
+      return s.transactions
+        .filter((t) => t.loanId === loan.id && t.status === "planned")
+        .map((t) => [t.dueDate, t.amount])
+        .sort();
+    })
+    .toEqual([
+      [at(2), 13915.84],
+      [at(3), 13915.84],
+    ]);
+});
+
+test("a debt repaid in full leaves the list and shows under Show paid off", async ({ page }) => {
+  await enterDemo(page);
+  const form = await newDebt(page);
+  await form.getByLabel("Person", { exact: true }).fill("Mert");
+  await form.getByLabel("Amount", { exact: true }).fill("1000");
+  await page.getByRole("button", { name: "Save" }).click();
+  const pane = page.locator("[data-loan-pane]");
+  await pane.getByRole("button", { name: "Record a payment" }).click();
+  await page.locator("[data-debt-record]").getByLabel(/^Amount/).fill("1000");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(pane.getByText("Paid off", { exact: true })).toBeVisible();
+
+  await page.goto("/accounts?view=debts");
+  await expect(page.locator('[data-debt-row="Mert"]')).toHaveCount(0);
+  await page.getByRole("button", { name: /Show paid off \(\d+\)/ }).click();
+  const row = page.locator('[data-paid-off-row="Mert"]');
+  await expect(row).toContainText("₺1,000.00 repaid");
+  await row.click();
+  await expect(page.locator("[data-loan-pane]")).toContainText("Mert");
+});

@@ -13,7 +13,7 @@ import { computeBalances } from "@/lib/domain/balances";
 import { buildCardBook } from "@/lib/domain/cards";
 import { computeDebtOverview } from "@/lib/domain/debt";
 import { todayISO } from "@/lib/domain/recurrence";
-import { DebtSummary, LoanPane, loanIcon } from "@/components/debtsPanel";
+import { DebtSummary, LoanPane, loanIcon, PaidOffDebts } from "@/components/debtsPanel";
 import { AccountLine, LoanLine, PORTFOLIO_SEGMENTS, PortfolioSegment, sections as buildSections } from "@/lib/ui/pocket/portfolioSections";
 import { formatSigned } from "@/lib/ui/pocket/format";
 import { portfolioHref, readPortfolioQuery } from "@/lib/ui/portfolioUrl";
@@ -576,6 +576,7 @@ function PortfolioScreen() {
           {nothingListed ? (
             <EmptyState>{seg === "debts" ? t("pages.noDebts") : t("accounts.empty")}</EmptyState>
           ) : null}
+          {seg === "debts" ? <PaidOffDebts onOpen={chooseLoan} activeId={openLoan?.id ?? null} /> : null}
           {showAssets && archived.length > 0 ? (
             <details>
               <summary className="cursor-pointer text-sm text-zinc-500">
