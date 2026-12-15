@@ -38,8 +38,8 @@ import { recurringHref } from "./recurringUrl";
  *   whole months, `past` before this one and `ahead` from this one on.
  * - lowestRows(series, today, to): "Lowest point ahead", one line per cash
  *   account with anything planned before `to`, those going below zero first.
- * - timelineHref(accountId): the Timeline's address, the first of Reports'
- *   reports, for every account or one.
+ * - timelineHref(accountId): the Timeline's address, one of Reports' reports
+ *   (?tab=timeline), for every account or one.
  * - milestoneHref(milestone): where a marker leads (the loan, the card, the
  *   recurring item).
  * - shortDay(date, locale): "14 Nov" / "14 Kas".
@@ -298,7 +298,7 @@ export function lowestRows(series: ReadonlyMap<string, AccountSeries>, today: st
   return rows.sort((a, b) => Number(b.low.belowZeroOn != null) - Number(a.low.belowZeroOn != null));
 }
 
-/** The Timeline: the first of Reports' reports, for every account or one (?account=). */
+/** The Timeline, one of Reports' reports (?tab=timeline), for every account or one (?account=). */
 export function timelineHref(accountId?: string | null): string {
   return accountId ? `/reports?tab=timeline&account=${encodeURIComponent(accountId)}` : "/reports?tab=timeline";
 }

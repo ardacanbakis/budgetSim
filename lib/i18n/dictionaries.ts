@@ -6,6 +6,7 @@ import * as pocketHome from "./pocket/home";
 import * as pocketActivity from "./pocket/activity";
 import * as pocketTimeline from "./pocket/timeline";
 import * as timeline from "./timeline";
+import * as monthly from "./monthly";
 import * as debts from "./debts";
 import * as income from "./income";
 import * as converted from "./converted";
@@ -581,6 +582,7 @@ export const en = {
   timeline: timeline.en,
   assets: assets.en,
   goldSale: goldSale.en,
+  monthly: monthly.en,
   debts: debts.en,
   fixfile: fixFile.en,
   gadgets: gadgets.en,
@@ -832,6 +834,7 @@ export const en = {
   reports: {
     title: "Reports",
     picker: "Report",
+    tab_monthly: "Monthly",
     tab_timeline: "Timeline",
     tab_cashflow: "Cash flow",
     tab_spending: "Spending",
@@ -1892,6 +1895,7 @@ export const tr: Dictionary = {
   timeline: timeline.tr,
   assets: assets.tr,
   goldSale: goldSale.tr,
+  monthly: monthly.tr,
   debts: debts.tr,
   fixfile: fixFile.tr,
   gadgets: gadgets.tr,
@@ -2143,6 +2147,7 @@ export const tr: Dictionary = {
   reports: {
     title: "Raporlar",
     picker: "Rapor",
+    tab_monthly: "Aylık",
     tab_timeline: "Zaman tüneli",
     tab_cashflow: "Nakit akışı",
     tab_spending: "Harcama",

@@ -77,7 +77,7 @@ const more = (page: Page, name: RegExp) => page.getByRole("button", { name });
 /** The report picker's buttons each on one line, and nothing wider than the screen. */
 async function segmentFits(page: Page, width: number) {
   const buttons = await reports(page).getByRole("button").all();
-  expect(buttons).toHaveLength(5);
+  expect(buttons).toHaveLength(6);
   for (const b of buttons) {
     const lines = await b.evaluate((el) => {
       const range = document.createRange();
@@ -92,20 +92,24 @@ async function segmentFits(page: Page, width: number) {
 }
 
 test.describe("Pocket timeline", () => {
-  test("the first of Reports' reports and the one it opens on; the old address lands there", async ({ page }) => {
+  test("one of Reports' reports, after Monthly; the old address lands there", async ({ page }) => {
     await enterPocket(page, { path: "/reports" });
     const timeline = reports(page).getByRole("button", { name: "Timeline" });
-    await expect(reports(page).getByRole("button")).toHaveText(["Timeline", "Cash flow", "Spending", "Net worth", "Assets"]);
-    await expect(timeline).toHaveAttribute("aria-pressed", "true");
+    await expect(reports(page).getByRole("button")).toHaveText(["Monthly", "Timeline", "Cash flow", "Spending", "Net worth", "Assets"]);
+    // Reports opens on Monthly (e2e/monthly.spec.ts)
+    await expect(reports(page).getByRole("button", { name: "Monthly" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("h1[data-pocket-title]")).toHaveText("Reports");
+    await timeline.click();
+    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
+    await expect(timeline).toHaveAttribute("aria-pressed", "true");
     await expect(today(page)).toBeAttached();
     // another report, then the timeline again
     await reports(page).getByRole("button", { name: "Cash flow" }).click();
     await expect(page).toHaveURL(/\/reports\?tab=cashflow$/);
     await expect(today(page)).toHaveCount(0);
     await expect(page.locator("main table", { has: page.locator("th", { hasText: "Expenses" }) })).toBeVisible();
-    await reports(page).getByRole("button", { name: "Timeline" }).click();
-    await expect(page).toHaveURL(/\/reports$/);
+    await timeline.click();
+    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
     await expect(today(page)).toBeAttached();
     // Transactions keeps the ledger and recurring; the old link lands here
     await page.goto("/transactions");
@@ -267,9 +271,9 @@ test.describe("Pocket timeline, lira runway", () => {
 test.describe("Pocket timeline, widths and Turkish", () => {
   for (const width of [390, 402, 440]) {
     for (const locale of [undefined, "tr"] as const) {
-      test(`the five reports fit ${width}px${locale ? " in Turkish" : ""}`, async ({ page }) => {
+      test(`the six reports fit ${width}px${locale ? " in Turkish" : ""}`, async ({ page }) => {
         await enterPocket(page, { width, locale });
-        if (locale) await expect(reports(page).getByRole("button")).toHaveText(["Zaman tüneli", "Nakit akışı", "Harcama", "Varlık", "Varlıklar"]);
+        if (locale) await expect(reports(page).getByRole("button")).toHaveText(["Aylık", "Zaman tüneli", "Nakit akışı", "Harcama", "Varlık", "Varlıklar"]);
         await expect(today(page)).toBeAttached();
         await segmentFits(page, width);
       });

@@ -160,11 +160,19 @@ export function Segmented<T extends string>({
   value: T;
   options: Array<{ value: T; label: ReactNode }>;
   onChange: (v: T) => void;
-  /** each segment as wide as its label rather than all alike, so four fit a phone */
+  /**
+   * each segment as wide as its label rather than all alike, so more of them
+   * fit a phone; past that they wrap onto a second row rather than run off
+   * the side of the screen
+   */
   fit?: boolean;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex rounded-[var(--pocket-chip-radius,9999px)] bg-[var(--edge-soft)] p-1">
+    <div
+      role="group"
+      aria-label={label}
+      className={`flex rounded-[var(--pocket-chip-radius,9999px)] bg-[var(--edge-soft)] p-1 ${fit ? "flex-wrap gap-y-1" : ""}`}
+    >
       {options.map((o) => (
         <button
           key={o.value}

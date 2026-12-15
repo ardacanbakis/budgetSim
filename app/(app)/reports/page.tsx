@@ -39,6 +39,7 @@ import { addMonthsClamped, todayISO } from "@/lib/domain/recurrence";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, useColumns } from "@/components/columns";
 import { PocketPage, Segmented } from "@/components/pocket/kit";
+import { MonthlyTab } from "@/components/monthlyTab";
 import { TimelineTab } from "@/components/timelineTab";
 import { REPORT_LEGACY_KEY, useLocalToggle } from "@/lib/prefs";
 import { replaceQuery } from "@/lib/ui/shallowUrl";
@@ -81,7 +82,7 @@ const TREND_SLOTS = [
   "var(--viz-series-5)",
 ];
 
-const REPORTS = ["timeline", "cashflow", "spending", "networth", "assets"] as const;
+const REPORTS = ["monthly", "timeline", "cashflow", "spending", "networth", "assets"] as const;
 type Report = (typeof REPORTS)[number];
 
 export default function ReportsPage() {
@@ -95,7 +96,8 @@ export default function ReportsPage() {
 
 /**
  * One report at a time, picked at the top and kept in the URL (?tab=):
- * the Timeline first and by default (?account= picks its account), then
+ * Monthly first and by default (every month's income and expenses,
+ * components/monthlyTab.tsx), the Timeline (?account= picks its account), then
  * Cash flow (this year's in and out, month by month), Spending (category
  * trends and income sources), Net worth (its history, the currency
  * allocation and FX conversions) and Assets (each asset's amount and value
@@ -108,9 +110,9 @@ function ReportsScreen() {
   const { t } = useI18n();
   const params = useSearchParams();
   const pocket = usePocket();
-  const report: Report = parseTab(params.get("tab"), REPORTS, "timeline");
+  const report: Report = parseTab(params.get("tab"), REPORTS, "monthly");
   const account = params.get("account");
-  const pick = (next: Report) => replaceQuery(next === "timeline" ? "/reports" : `/reports?tab=${next}`);
+  const pick = (next: Report) => replaceQuery(next === "monthly" ? "/reports" : `/reports?tab=${next}`);
 
   const picker = pocket ? (
     <Segmented<Report>
@@ -141,6 +143,15 @@ function ReportsScreen() {
     </div>
   );
 
+  if (report === "monthly") {
+    return pocket ? (
+      <PocketPage title={t("reports.title")}>
+        <MonthlyTab tabs={picker} heading={false} />
+      </PocketPage>
+    ) : (
+      <MonthlyTab tabs={picker} />
+    );
+  }
   if (report === "timeline") {
     return pocket ? (
       <PocketPage title={t("reports.title")}>
@@ -169,8 +180,8 @@ function ReportsScreen() {
 }
 
 /** Cash flow, Spending or Net worth: the figures every one of them reads, and its own cards.
- * Assets has its own screen (components/assetsTab.tsx), which reads its own. */
-function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "assets">; picker: ReactNode }) {
+ * Monthly and Assets have their own screens, which read their own. */
+function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "monthly" | "assets">; picker: ReactNode }) {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const { displayCurrency } = useApp();
