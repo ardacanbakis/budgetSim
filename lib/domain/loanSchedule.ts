@@ -57,6 +57,14 @@ export interface ScheduleInput {
    * worth reverse-engineering — you have the paper, so you type what it says.
    */
   customInstalments?: number[];
+  /**
+   * For `custom`: the day each payment falls due, when the paperwork doesn't
+   * follow "a month after borrowing, then monthly" (a grace period, a skipped
+   * month). Interest runs for however long each gap is, so a first payment
+   * two months out carries two months of it. Without dates, row n falls n
+   * months after `startDate`.
+   */
+  customDates?: string[] | null;
   /** For `lumpSum`: the day it's repaid; none = no schedule yet. */
   payoffDate?: string | null;
 }
@@ -131,6 +139,12 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
         ? roundTo(principal / term, currency)
         : 0;
 
+  // custom dates: each row runs from the one before it (the first from the
+  // start), for however many months that is, part months included
+  const dates = input.kind === "custom" && input.customDates && input.customDates.length >= term ? input.customDates : null;
+  const dateOf = (n: number) => (dates ? dates[n - 1] : addMonthsClamped(input.startDate, n));
+  const periodRate = (n: number) => (dates ? Math.pow(1 + r, monthsBetween(n === 1 ? input.startDate : dates[n - 2], dates[n - 1])) - 1 : r);
+
   const rows: TaxedScheduleRow[] = [];
   let remaining = principal;
   let totalPaid = 0;
@@ -139,7 +153,7 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
 
   for (let n = 1; n <= term; n++) {
     const isLast = n === term;
-    let interest = roundTo(remaining * r, currency);
+    let interest = roundTo(remaining * periodRate(n), currency);
     const taxes = roundTo(interest * taxRate, currency);
 
     let principalPart: number;
@@ -177,7 +191,7 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
 
     rows.push({
       n,
-      date: addMonthsClamped(input.startDate, n),
+      date: dateOf(n),
       payment,
       interest,
       principalPart,
@@ -197,6 +211,17 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
     totalTaxes,
     level,
   };
+}
+
+/**
+ * Months from one date to another, part months as days of 30: the 16th of
+ * November to the 16th of January is 2, to the 1st of December about 0.5.
+ * Never negative.
+ */
+export function monthsBetween(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  return Math.max(0, (ty - fy) * 12 + (tm - fm) + (td - fd) / 30);
 }
 
 /** Whole months from one date to another, at least one: a debt repaid in the month it's taken still ran a month. */

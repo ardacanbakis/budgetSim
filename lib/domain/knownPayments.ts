@@ -1,5 +1,5 @@
 import { Currency } from "./currencies";
-import { buildSchedule, ScheduleResult } from "./loanSchedule";
+import { buildSchedule, monthsBetween, ScheduleResult } from "./loanSchedule";
 import { fromMinor, sumAmounts, toMinor } from "./money";
 
 /**
@@ -39,11 +39,13 @@ export function levelPayments(payment: number, count: number, currency: Currency
  * a month after borrowing) exactly repay the principal: the loan's internal
  * rate of return. 0 when they add up to no more than was borrowed.
  */
-export function impliedMonthlyRatePct(principal: number, payments: readonly number[]): number {
+export function impliedMonthlyRatePct(principal: number, payments: readonly number[], times?: readonly number[]): number {
   if (!(principal > 0) || payments.length === 0) return 0;
   const total = payments.reduce((s, p) => s + p, 0);
   if (total <= principal) return 0;
-  const owed = (r: number) => payments.reduce((s, p, i) => s + p / Math.pow(1 + r, i + 1), 0) - principal;
+  // when each payment falls, in months after borrowing: 1, 2, 3… unless given
+  const at = (i: number) => times?.[i] ?? i + 1;
+  const owed = (r: number) => payments.reduce((s, p, i) => s + p / Math.pow(1 + r, at(i)), 0) - principal;
   // what the payments are worth today falls as the rate rises: bisect
   let lo = 0;
   let hi = 1;
@@ -56,7 +58,7 @@ export function impliedMonthlyRatePct(principal: number, payments: readonly numb
   return ((lo + hi) / 2) * 100;
 }
 
-export type KnownPaymentsError = "noPayments" | "belowPrincipal";
+export type KnownPaymentsError = "noPayments" | "belowPrincipal" | "badDates";
 
 export interface KnownPaymentsPlan {
   payments: number[];
@@ -72,7 +74,14 @@ export interface KnownPaymentsPlan {
   exact: boolean;
 }
 
-function customSchedule(principal: number, payments: readonly number[], ratePct: number, startDate: string, currency: Currency): ScheduleResult {
+function customSchedule(
+  principal: number,
+  payments: readonly number[],
+  ratePct: number,
+  startDate: string,
+  currency: Currency,
+  dates?: readonly string[] | null
+): ScheduleResult {
   return buildSchedule({
     kind: "custom",
     principal,
@@ -83,6 +92,7 @@ function customSchedule(principal: number, payments: readonly number[], ratePct:
     kkdfPct: 0,
     bsmvPct: 0,
     customInstalments: [...payments],
+    customDates: dates ? [...dates] : null,
   });
 }
 
@@ -96,15 +106,22 @@ export function planKnownPayments(input: {
   payments: readonly number[];
   startDate: string;
   currency: Currency;
+  /**
+   * the day each payment falls, when they don't fall monthly from a month
+   * after borrowing; each after the one before, and after `startDate`
+   */
+  dates?: readonly string[] | null;
 }): { plan: KnownPaymentsPlan } | { error: KnownPaymentsError } {
   const { principal, payments, startDate, currency } = input;
+  const dates = input.dates && input.dates.length > 0 ? input.dates : null;
   if (!(principal > 0) || payments.length === 0 || payments.some((p) => !(p > 0))) return { error: "noPayments" };
+  if (dates && (dates.length !== payments.length || dates.some((d, i) => !d || d <= (i === 0 ? startDate : dates[i - 1])))) return { error: "badDates" };
   const total = sumAmounts(currency, [...payments]);
   if (toMinor(total, currency) < toMinor(principal, currency)) return { error: "belowPrincipal" };
 
   const last = toMinor(payments[payments.length - 1], currency);
-  const lands = (ratePct: number) => toMinor(customSchedule(principal, payments, ratePct, startDate, currency).rows.at(-1)?.payment ?? 0, currency) === last;
-  const irr = impliedMonthlyRatePct(principal, payments);
+  const lands = (ratePct: number) => toMinor(customSchedule(principal, payments, ratePct, startDate, currency, dates).rows.at(-1)?.payment ?? 0, currency) === last;
+  const irr = impliedMonthlyRatePct(principal, payments, dates ? dates.map((d) => monthsBetween(startDate, d)) : undefined);
 
   let ratePct = irr;
   let exact = lands(irr);
@@ -129,7 +146,7 @@ export function planKnownPayments(input: {
     }
   }
 
-  const schedule = customSchedule(principal, payments, ratePct, startDate, currency);
+  const schedule = customSchedule(principal, payments, ratePct, startDate, currency, dates);
   return {
     plan: {
       payments: [...payments],

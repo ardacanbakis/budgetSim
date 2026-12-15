@@ -204,6 +204,11 @@ export interface Loan {
   bsmvPct: number;
   /** for a `custom` schedule: the payments as written on the paperwork */
   customInstalments: number[] | null;
+  /**
+   * for a `custom` schedule: the day each payment falls (migration 0027),
+   * when they don't fall monthly from a month after `startDate`; null = monthly
+   */
+  customDates?: string[] | null;
   /** set only for a level schedule, which one template can represent */
   recurringTemplateId: string | null;
   /** loans before migration 0019 are all "owe" */

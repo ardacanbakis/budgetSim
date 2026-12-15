@@ -28,7 +28,7 @@ import {
 import { buildPurchaseTransactionSpecs } from "@/lib/domain/purchases";
 import { todayISO } from "@/lib/domain/recurrence";
 import { buildDemoSeed, DemoStore } from "./demoSeed";
-import { debtRows, repaymentDirection, replanRepayments, scheduleOf, withDebtDefaults } from "@/lib/domain/debt";
+import { debtRows, loanWithPlan, repaymentDirection, RepaymentPlan, replanFromPlan, replanRepayments, scheduleOf, withDebtDefaults } from "@/lib/domain/debt";
 import {
   Account,
   ActivityEntry,
@@ -924,9 +924,9 @@ export class DemoRepo implements Repo {
     const loan = this.store.loans.find((l) => l.id === id);
     if (!loan) return;
     const current = withDebtDefaults(loan);
-    const next: Loan = { ...current };
+    let next: Loan = { ...current };
     for (const key of Object.keys(patch) as (keyof LoanPatch)[]) {
-      if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
+      if (key !== "plan" && patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
     }
     const back = repaymentDirection(next);
     // the paying account carries what's still planned, the recurring item included
@@ -941,14 +941,33 @@ export class DemoRepo implements Repo {
     if (next.depositAccountId && next.depositAccountId !== current.depositAccountId) {
       for (const t of this.store.transactions) if (t.loanId === id && t.direction !== back) t.accountId = next.depositAccountId;
     }
+    if (patch.plan) {
+      const written = loanWithPlan(next, patch.plan);
+      if ("error" in written) throw new Error(`the payment plan doesn't work: ${written.error}`);
+      next = written.loan;
+      // the money's own row says what was borrowed, and when
+      if (next.principal !== current.principal || next.startDate !== current.startDate) {
+        for (const t of this.store.transactions) {
+          if (t.loanId !== id || t.direction === back) continue;
+          t.amount = next.principal;
+          t.dueDate = next.startDate;
+        }
+      }
+      Object.assign(loan, next);
+      this.save();
+      await this.replanLoan(next, replanFromPlan(next, this.store.transactions));
+      // the recurring item planned the old payments; the rows it made that were paid stay with the debt
+      if (current.recurringTemplateId) await this.deleteTemplate(current.recurringTemplateId, true);
+      return;
+    }
     Object.assign(loan, next);
     this.save();
     if ("payoffDate" in patch || "purchaseId" in patch) await this.replanLoan(next);
   }
 
-  /** Applies replanRepayments: what's planned from here on, the recurring item's end with it. */
-  private async replanLoan(loan: Loan): Promise<void> {
-    const plan = replanRepayments(loan, this.store.transactions, todayISO());
+  /** Applies replanRepayments (or a plan given): what's planned from here on, the recurring item's end with it. */
+  private async replanLoan(loan: Loan, given?: RepaymentPlan): Promise<void> {
+    const plan = given ?? replanRepayments(loan, this.store.transactions, todayISO());
     const template = this.store.templates.find((t) => t.id === loan.recurringTemplateId);
     const { repayments } = debtRows(loan, this.store.transactions);
     // a new row pays from where the debt is paid, filed where its repayments are

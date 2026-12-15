@@ -15,6 +15,7 @@ import { sumAmounts } from "@/lib/domain/money";
 import { addMonthsClamped, occurrencesBetween, todayISO } from "@/lib/domain/recurrence";
 import { useI18n } from "@/lib/i18n";
 import { useFormatDate } from "@/lib/useFormatDate";
+import { checkPlan, draftFromLoan, PaymentPlanEditor, PlanDraft, toPaymentPlan } from "@/components/paymentPlanEditor";
 
 /**
  * The debt forms (lib/domain/debt.ts), each opening as a Pocket sheet on a
@@ -25,7 +26,9 @@ import { useFormatDate } from "@/lib/useFormatDate";
  *   it's repaid (one payment on a date, "when I can", monthly installments
  *   with interest and levies for a bank, or the payments off the paperwork,
  *   the rate worked out from them: lib/domain/knownPayments.ts). Editing changes who,
- *   the accounts and a one-payment debt's date; the shape stays.
+ *   the accounts and a one-payment debt's date, and the payment plan itself:
+ *   what was borrowed and when, and each payment's day and amount
+ *   (components/paymentPlanEditor.tsx), any debt not repaid through a card.
  *   `from` makes it "Move to Debts": an income already on the ledger is the
  *   money borrowed, or a recurring item already plans the repayments.
  * - RecordDebtPaymentModal: a payment made (or money back), on any date and
@@ -96,6 +99,8 @@ export function DebtModal({
   /** the big purchase on a card that repays it; "" = its own payments */
   const [viaId, setViaId] = useState("");
   const [initialized, setInitialized] = useState<string | null>(null);
+  /** the payment plan being rewritten, on an edit; null = it stays as it is */
+  const [plan, setPlan] = useState<PlanDraft | null>(null);
   const purchases = usePurchases();
 
   const active = (accounts.data ?? []).filter((a) => !a.archived && a.kind !== "credit_card");
@@ -111,6 +116,7 @@ export function DebtModal({
     setKnownMonthly("");
     setKnownLead("none");
     setPerPayment(null);
+    setPlan(null);
     if (editing) {
       setDirection(editing.direction);
       setPerson(editing.kind === "personal");
@@ -250,7 +256,9 @@ export function DebtModal({
     if ((payId || null) !== editing.payAccountId && payId) patch.payAccountId = payId;
     // present only when it changes: it re-plans, its own payments going or coming back
     if ((viaId || null) !== (editing.purchaseId ?? null)) patch.purchaseId = viaId || null;
-    if (editing.scheduleKind === "lumpSum" && !viaId) {
+    if (plan && !viaId) {
+      patch.plan = toPaymentPlan(plan);
+    } else if (editing.scheduleKind === "lumpSum" && !viaId) {
       const nextPayoff = repay === "once" ? payoff || null : null;
       // present only when it changes: it re-plans the payment
       if (nextPayoff !== editing.payoffDate) patch.payoffDate = nextPayoff;
@@ -294,8 +302,11 @@ export function DebtModal({
   const pct = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 3 });
   const expenseCategories = (categories.data ?? []).filter((c) => c.direction === "expense");
   const segment = (on: boolean) => (on ? "primary" : "secondary") as "primary" | "secondary";
-  // an edit keeps the shape it was made with: only a one-payment debt can move its date
+  // an installment debt changes its shape through its plan; a one-payment debt moves its date, or takes a plan
   const shapeFixed = editing != null && editing.scheduleKind !== "lumpSum";
+  const planShown = editing != null && !viaCard && plan != null;
+  const planError = planShown && editing && plan ? "error" in checkPlan(editing, plan) : false;
+  const startPlan = () => editing && setPlan(draftFromLoan(editing, transactions.data ?? []));
   const deposits = editing ? debtRows(editing, transactions.data ?? []).money : [];
 
   return (
@@ -426,16 +437,53 @@ export function DebtModal({
         {template || shapeFixed || viaCard ? null : (
           <Fieldset label={t("debts.repayment")}>
             <div role="radiogroup" aria-label={t("debts.repayment")} className="space-y-1.5">
-              {(editing ? (["once", "whenICan"] as const) : (["whenICan", "once", "installments", "known"] as const)).map((r) => (
+              {(editing ? (["once", "whenICan", "installments"] as const) : (["whenICan", "once", "installments", "known"] as const)).map((r) => (
                 <label key={r} className="flex items-center gap-2 text-sm">
-                  <input type="radio" name="repay" className="h-4 w-4 accent-teal-600" checked={repay === r} onChange={() => setRepay(r)} />
-                  {r === "once" ? t("debts.repayOnce") : r === "whenICan" ? t("debts.repayWhenICan") : r === "installments" ? t("debts.repayInstallments") : t("debts.repayKnown")}
+                  <input
+                    type="radio"
+                    name="repay"
+                    className="h-4 w-4 accent-teal-600"
+                    checked={repay === r}
+                    onChange={() => {
+                      setRepay(r);
+                      // a one-payment debt paid in installments: its plan, written here
+                      if (editing) {
+                        if (r === "installments") startPlan();
+                        else setPlan(null);
+                      }
+                    }}
+                  />
+                  {r === "once"
+                    ? t("debts.repayOnce")
+                    : r === "whenICan"
+                      ? t("debts.repayWhenICan")
+                      : r === "installments"
+                        ? editing
+                          ? t("debts.planRepay")
+                          : t("debts.repayInstallments")
+                        : t("debts.repayKnown")}
                 </label>
               ))}
             </div>
           </Fieldset>
         )}
         {!template && !shapeFixed && !viaCard && repay === "whenICan" ? <p className="text-xs text-zinc-500">{t("debts.repayWhenICanHint")}</p> : null}
+        {shapeFixed && !viaCard ? (
+          <Fieldset label={t("debts.planTitle")}>
+            {plan ? (
+              <div className="flex justify-end">
+                <Button type="button" variant="ghost" onClick={() => setPlan(null)}>
+                  {t("debts.planCancel")}
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" onClick={startPlan} data-payplan-change>
+                {t("debts.planChange")}
+              </Button>
+            )}
+          </Fieldset>
+        ) : null}
+        {planShown && editing && plan ? <PaymentPlanEditor loan={editing} draft={plan} onChange={setPlan} /> : null}
         {!template && !shapeFixed && !viaCard && repay === "once" ? (
           <Field label={t("debts.payoffDate")}>
             <Input type="date" required min={date} value={payoff} onChange={(e) => setPayoff(e.target.value)} />
@@ -599,7 +647,7 @@ export function DebtModal({
           <Button type="button" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" disabled={busy || (knowing && knownResult != null && !knownPlan)}>
+          <Button type="submit" variant="primary" disabled={busy || planError || (knowing && knownResult != null && !knownPlan)}>
             {t("common.save")}
           </Button>
         </div>

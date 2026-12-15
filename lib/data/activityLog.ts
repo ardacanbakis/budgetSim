@@ -7,6 +7,7 @@ type NewEntry = Omit<ActivityEntry, "id">;
 const TEMPLATE_FIELDS = ["name", "accountId", "direction", "categoryId", "amount", "frequency", "startDate", "endDate", "autoComplete", "convertToAccountId"] as const;
 const PURCHASE_FIELDS = ["name", "details", "categoryId", "reflected"] as const;
 const LOAN_FIELDS = ["name", "kind", "counterparty", "depositAccountId", "payAccountId", "payoffDate", "purchaseId"] as const;
+const PLAN_FIELDS = ["principal", "startDate", "termMonths", "installment"] as const;
 
 /**
  * The change history, written in one place for both repos: every write that
@@ -289,7 +290,13 @@ export function withActivityLog(inner: Repo): Repo {
       const before = (await inner.listLoans()).find((l) => l.id === id);
       await inner.updateLoan(id, patch);
       if (!before) return;
-      const changes = fieldChanges(before, { ...before, ...patch }, LOAN_FIELDS);
+      const { plan, ...fields } = patch;
+      // a plan written by hand: what it changed of what was borrowed and how it's repaid
+      const after = plan ? (await inner.listLoans()).find((l) => l.id === id) : undefined;
+      const changes = {
+        ...fieldChanges(before, { ...before, ...fields }, LOAN_FIELDS),
+        ...(after ? fieldChanges(before, after, PLAN_FIELDS) : {}),
+      };
       if (Object.keys(changes).length > 0) await record([entry("loan", id, before.payAccountId, "edited", before.name, changes)]);
     },
     async deleteLoan(id, keepRows) {
