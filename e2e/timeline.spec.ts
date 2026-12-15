@@ -84,17 +84,21 @@ const ledgerTab = (page: Page) => tab(page, /^transactions$|^işlemler$/i);
 const today = (page: Page) => page.getByRole("separator", { name: /^(Today|Bugün) · / });
 
 test.describe("Timeline report", () => {
-  test("the first of Reports' reports and the one it opens on; the old address lands there", async ({ page }) => {
+  test("one of Reports' reports, after Monthly; the old address lands there", async ({ page }) => {
     await enterDemo(page);
     await page.goto("/reports");
     await expect(page.getByRole("tablist", { name: "Report" }).getByRole("tab")).toHaveText([
+      "Monthly",
       "Timeline",
       "Cash flow",
       "Spending",
       "Net worth",
     ]);
-    await expect(timelineTab(page)).toHaveAttribute("aria-selected", "true");
+    // Reports opens on Monthly (e2e/monthly.spec.ts)
+    await expect(timelineTab(page)).toHaveAttribute("aria-selected", "false");
     await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+    await timelineTab(page).click();
+    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
     await expect(today(page)).toBeVisible();
 
     // the other reports switch in place, kept in the URL
@@ -103,7 +107,7 @@ test.describe("Timeline report", () => {
     await expect(page.getByText("Month by month", { exact: false })).toBeVisible();
     await expect(today(page)).toHaveCount(0);
     await timelineTab(page).click();
-    await expect(page).toHaveURL(/\/reports$/);
+    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
     await expect(today(page)).toBeVisible();
 
     // Transactions keeps the ledger and recurring; the old link redirects, account and all
