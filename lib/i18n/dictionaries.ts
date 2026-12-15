@@ -25,6 +25,7 @@ import * as remittance from "./remittance";
 import * as gadgets from "./gadgets";
 import * as fixFile from "./fixFile";
 import * as assets from "./assets";
+import * as goldSale from "./goldSale";
 
 export const en = {
   common: {
@@ -579,6 +580,7 @@ export const en = {
   },
   timeline: timeline.en,
   assets: assets.en,
+  goldSale: goldSale.en,
   debts: debts.en,
   fixfile: fixFile.en,
   gadgets: gadgets.en,
@@ -1889,6 +1891,7 @@ export const tr: Dictionary = {
   },
   timeline: timeline.tr,
   assets: assets.tr,
+  goldSale: goldSale.tr,
   debts: debts.tr,
   fixfile: fixFile.tr,
   gadgets: gadgets.tr,
