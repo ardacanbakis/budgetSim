@@ -549,12 +549,14 @@ test("cards: a big purchase's installments stay off Transactions and are paid wi
   // three installments on the Bonus Card, the first on the 28th of this month
   await page.goto("/cards");
   await page.getByRole("button", { name: /new purchase|yeni alım/i }).click();
-  await page.getByLabel(/name|ad/i).first().fill("Fridge");
-  await page.getByLabel(/amount|tutar/i).first().fill("9000");
-  await page.getByRole("checkbox").first().check();
-  await page.getByLabel(/number of installments|taksit sayısı/i).fill("3");
-  await page.getByLabel(/first installment|ilk taksit/i).fill(iso(new Date(now.getFullYear(), now.getMonth(), 28)));
-  await page.getByRole("button", { name: /^save$|kaydet/i }).click();
+  // inside the form: the page behind it has its own fields and checkboxes
+  const form = page.locator(".fixed.inset-0").filter({ hasText: /New purchase|Yeni alım/ });
+  await form.getByLabel(/^name$|^ad$/i).fill("Fridge");
+  await form.getByLabel(/amount|tutar/i).first().fill("9000");
+  await form.getByRole("checkbox").first().check();
+  await form.getByLabel(/number of installments|taksit sayısı/i).fill("3");
+  await form.getByLabel(/first installment|ilk taksit/i).fill(iso(new Date(now.getFullYear(), now.getMonth(), 28)));
+  await form.getByRole("button", { name: /^save$|kaydet/i }).click();
   await page.waitForTimeout(700);
 
   const fridge = () => page.locator("[data-purchase='Fridge']");
@@ -698,14 +700,17 @@ test("planner: year jumps on the slider and expandable month detail", async ({ p
   await expect(page.getByRole("button", { name: /^\d+y$/ })).toHaveCount(10);
   await page.getByRole("button", { name: "3y" }).click();
   await page.waitForTimeout(400);
-  await expect(page.locator("tbody tr")).toHaveCount(36);
+  // the projections card's own rows: the cash-flow and in-today's-money cards
+  // have tables of their own on this page
+  const months = page.locator('[data-plan-card="projections"] tbody tr');
+  await expect(months).toHaveCount(36);
 
   // months read as real dates and expand to show what makes them up.
   // The second month, not the first: the current month has already had its
   // rent auto-completed by the time anyone runs this after the 10th, so
   // asserting on the first month makes the test depend on today's date.
-  await expect(page.locator("tbody tr").first()).toContainText(/\w{3} 20\d\d/);
-  const monthRow = page.locator("tbody tr").nth(1);
+  await expect(months.first()).toContainText(/\w{3} 20\d\d/);
+  const monthRow = months.nth(1);
   await expect(monthRow).toContainText(/\w{3} 20\d\d/);
   await monthRow.click();
   const detail = page.locator("tbody tr").nth(2);
@@ -1307,7 +1312,9 @@ test("planner: net worth runs down to nothing and stays down", async ({ page }) 
   await page.getByRole("button", { name: /^Save$/ }).click();
   await page.waitForTimeout(1400);
 
-  const cells = await page.locator("table.stack-sm tbody tr td:last-child").allTextContents();
+  // the projections card's own table: the cash-flow card has one too, in lira
+  const projections = page.locator('[data-plan-card="projections"] table.stack-sm');
+  const cells = await projections.locator("tbody tr td:last-child").allTextContents();
   const worth = cells.map((c) => {
     const m = c.match(/(-?)[^\d-]*([\d,]+\.\d\d)/);
     return m ? Number(m[2].replace(/,/g, "")) * (m[1] === "-" ? -1 : 1) : NaN;
@@ -1322,7 +1329,7 @@ test("planner: net worth runs down to nothing and stays down", async ({ page }) 
   expect(worth.at(-1)!).toBeLessThan(0);
 
   // the last month with anything left to sell is where the money runs out
-  const shorts = page.locator("table.stack-sm tbody tr").filter({ hasText: "Short" });
+  const shorts = projections.locator("tbody tr").filter({ hasText: "Short" });
   expect(await shorts.count()).toBeGreaterThan(0);
   await shorts.first().click();
   await page.waitForTimeout(300);
@@ -1400,17 +1407,18 @@ test("planner: funding columns, headline picker, and a JSON export that checks i
   await expect(firstRow).toContainText(/[\d,]+\.\d\d/);
 
   // the headline shows the numbers you pick
-  await expect(page.getByText("Runway")).toHaveCount(0);
+  // exact: the cash-flow card's own picker offers a "Payment runway" option
+  await expect(page.getByText("Runway", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /Choose numbers/i }).click();
   await page.getByText("Runway", { exact: true }).click();
   await page.waitForTimeout(300);
-  await expect(page.getByText("Runway")).toHaveCount(2); // the checkbox and the tile
+  await expect(page.getByText("Runway", { exact: true })).toHaveCount(2); // the checkbox and the tile
   await page.screenshot({ path: "e2e/screenshots/planner-headline.png" });
 
   // and it survives a reload
   await page.reload();
   await page.waitForTimeout(1200);
-  await expect(page.getByText("Runway").first()).toBeVisible();
+  await expect(page.getByText("Runway", { exact: true }).first()).toBeVisible();
 
   // exporting hands back a file whose own checks pass
   const download = page.waitForEvent("download");
@@ -1447,7 +1455,9 @@ test("cards: own page, payment logging, and a per-card schedule", async ({ page 
   await expect(page.getByRole("button", { name: "Assets", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Credit cards")).toHaveCount(0);
   await page.goto("/accounts");
-  await expect(page.getByRole("link", { name: /Bonus Card/ })).toHaveAttribute("href", "/cards");
+  // the portfolio's own row, not the overdue-statement banner above the page,
+  // which links to the same place from the chrome (components/cardDueBanner.tsx)
+  await expect(page.getByRole("main").getByRole("link", { name: /Bonus Card/ })).toHaveAttribute("href", "/cards");
 
   await page.goto("/cards");
   await expect(page.getByRole("heading", { name: /^Cards$/ })).toBeVisible();
@@ -1975,20 +1985,19 @@ test("views: every screen's shape can be set from Settings and sticks", async ({
   const table = page.locator("table").filter({ hasText: /Limit left/ });
   await expect(table).toBeVisible();
 
-  // the page's own switcher is the same setting, not a second one
-  const switcher = page.getByRole("group", { name: /^View$/ });
-  await expect(switcher.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
-  await switcher.getByRole("button", { name: "Rows" }).click();
+  // the page's own switcher is the same setting, not a second one. Cards
+  // offers six shapes, past the icon row's limit, so it's a select
+  // (components/viewSwitcher.tsx: ICONS_UP_TO)
+  const switcher = page.getByLabel("View", { exact: true });
+  await expect(switcher).toHaveValue("table");
+  await switcher.selectOption("rows");
   await page.waitForTimeout(600);
   await expect(page.locator("table").filter({ hasText: /Limit left/ })).toHaveCount(0);
 
   // device-local, so it survives a reload
   await page.reload();
   await page.waitForTimeout(1500);
-  await expect(page.getByRole("group", { name: /^View$/ }).getByRole("button", { name: "Rows" })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await expect(page.getByLabel("View", { exact: true })).toHaveValue("rows");
 });
 
 test("views: portfolio takes three shapes", async ({ page }) => {
@@ -2261,8 +2270,10 @@ test("sidebar: middle handle, empty-space click and number-key shortcuts", async
   await handle.click();
   await expect.poll(width).toBeLessThan(wide);
 
-  // a click on empty space below the links expands it again
-  await page.mouse.click(sb.x + 20, sb.y + sb.height - 80);
+  // a click on empty space below the links expands it again — just under the
+  // last link, since Settings and Log out sit at the sidebar's foot
+  const navBottom = await sidebar.locator("nav").last().evaluate((n) => n.getBoundingClientRect().bottom);
+  await page.mouse.click(sb.x + 20, navBottom + 8);
   await expect.poll(width).toBe(wide);
 
   // [ toggles, and the number keys follow the sidebar's order
@@ -2406,11 +2417,13 @@ test("cards: a new purchase warns about the same installment already on the card
   );
   await page.goto("/cards");
   await page.getByRole("button", { name: /new purchase|yeni alım/i }).click();
-  await page.getByLabel(/name|ad/i).first().fill("Fridge");
-  await page.getByLabel(/amount|tutar/i).first().fill("9000");
-  await page.getByLabel(/number of installments|taksit sayısı/i).fill("3");
+  // inside the form: the page behind it has its own fields and checkboxes
+  const form = page.locator(".fixed.inset-0").filter({ hasText: /New purchase|Yeni alım/ });
+  await form.getByLabel(/^name$|^ad$/i).fill("Fridge");
+  await form.getByLabel(/amount|tutar/i).first().fill("9000");
+  await form.getByLabel(/number of installments|taksit sayısı/i).fill("3");
   // first installment defaults to next month's payment day (the 15th)
-  await expect(page.getByLabel(/first installment|ilk taksit/i)).toHaveValue(
+  await expect(form.getByLabel(/first installment|ilk taksit/i)).toHaveValue(
     nextMonth.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
   );
   const warning = page.locator("[data-purchase-overlaps]");
@@ -2437,6 +2450,10 @@ test("data check: finds what makes the numbers wrong, fixes one, dismisses anoth
     ({ ahead, thisMonth1st }) => {
       const store = JSON.parse(window.localStorage.getItem("renovator-demo-v5")!);
       const ziraat = store.accounts.find((a: { name: string }) => a.name === "Ziraat TRY");
+      // the demo's card carries no limit, which is a standing "worth a look"
+      // of its own; this test is about the two issues it injects, and about
+      // the list emptying once they are gone
+      store.accounts.find((a: { name: string }) => a.name === "Bonus Card").creditLimit = 100000;
       const base = {
         accountId: ziraat.id,
         categoryId: null,

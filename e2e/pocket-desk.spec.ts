@@ -7,19 +7,22 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * The desk pages inside Pocket: Reports, Plan, and Plan's Evim sistemi and loan simulator tabs keep
- * their Classic markup, and marker classes fix what breaks on a phone. Runs in
- * the demo at 390×844 with the Pocket phone layout switched on, then checks
- * that the same classes do nothing with Pocket off.
+ * The desk pages inside Pocket: Reports, and Plan's Evim sistemi and loan
+ * simulator tabs keep their Classic markup, and marker classes fix what
+ * breaks on a phone. Runs in the demo at 390×844 with the Pocket phone
+ * layout switched on, then checks that the same classes do nothing with
+ * Pocket off.
+ *
+ * Plan's forecast is not here: it has a screen of its own built for the
+ * phone (components/pocket/plan.tsx), covered at the foot of this file.
  */
 
-const DESK = ["loans", "reports", "networth", "planner", "savings"] as const;
+const DESK = ["loans", "reports", "networth", "savings"] as const;
 /** where each desk page lives: Evim sistemi is a tab of Plan; Cash flow and Net worth are reports */
 const PATH: Record<(typeof DESK)[number], string> = {
   loans: "/planner?tab=loan",
   reports: "/reports?tab=cashflow",
   networth: "/reports?tab=networth",
-  planner: "/planner",
   savings: "/planner?tab=evim",
 };
 
@@ -191,41 +194,49 @@ test.describe("Pocket desk pages", () => {
 
   });
 
-  test("Planner: the note dismisses, no Export JSON, projections without a scroll trap, modals as sheets", async ({ page }) => {
+  test("Evim sistemi: the note dismisses, and its schedule reads without a scroll trap", async ({ page }) => {
     await enterPocket(page);
-    await open(page, "planner");
+    await open(page, "savings");
 
     const note = page.getByText("This page is easier on a larger screen", { exact: false });
     await expect(note).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export JSON" })).toBeHidden();
-    await expect(page.getByRole("button", { name: "Duplicate" })).toBeVisible();
 
-    // the projections card keeps the rest of the months behind Show all
-    // rather than in a scroll of its own; opened, it reads in the page's scroll
-    const card = page.locator('main [data-plan-card="projections"]');
+    // a long card keeps the rest behind Show all rather than in a scroll of
+    // its own; opened, it reads in the page's scroll
+    const card = page.locator('main [data-plan-card="evim-schedule"]');
     const scroller = card.locator("[data-plan-card-body]");
     expect((await scrollState(scroller)).overflowY).toBe("clip");
-    await card.getByRole("button", { name: "Show all of Projections" }).click();
+    await card.getByRole("button", { name: /Show all/ }).click();
     expect(await scrollState(scroller)).toEqual({ maxHeight: "none", overflowY: "visible", trapped: false });
-    const month = scroller.locator("tbody tr").first();
-    await expect(month.locator("td")).toHaveCount(5);
-    const tops = await month.locator("td").evaluateAll((tds) => tds.map((td) => Math.round(td.getBoundingClientRect().top)));
-    expect(tops[1]).toBe(tops[2]); // income and expense side by side
-    // a month still opens its detail row, which spans the card
-    await month.locator("button").first().click();
-    const detail = scroller.locator("tbody tr.stack-attach").first();
-    await expect(detail).toBeVisible();
-    const detailCell = (await detail.locator("td").boundingBox())!;
-    expect(detailCell.width).toBeGreaterThan((await month.boundingBox())!.width * 0.8);
-
-    await page.getByRole("button", { name: "+ New scenario" }).click();
-    await expectSheetWithPinnedButtons(page, /New scenario/, /^Save$/, "planner-scenario-sheet");
 
     await page.locator("main").getByRole("button", { name: "Dismiss" }).click();
     await expect(note).toBeHidden();
     await page.reload();
     await expect(page.locator("main h1").first()).toBeVisible({ timeout: 15_000 });
     await expect(note).toBeHidden();
+  });
+
+  test("Plan's forecast is a phone screen, not the desk one, and its links reach the desk tabs", async ({ page }) => {
+    await enterPocket(page);
+    await page.goto("/planner");
+    await expect(page.getByRole("heading", { level: 1, name: "Forecast" })).toBeVisible({ timeout: 15_000 });
+
+    // the three cards you read away from a desk, and none of the canvas
+    expect(await page.locator("main h2").allInnerTexts()).toEqual(["Month in & out", "Cash flow, day by day", "In today's money"]);
+    await expect(page.locator("[data-plan-card]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Export JSON" })).toBeHidden();
+    // and no "easier on a larger screen" note: this screen is built for the phone
+    await expect(page.getByText("This page is easier on a larger screen", { exact: false })).toBeHidden();
+
+    // the links to the rest go to the desk pages, not back to this one
+    await page.getByRole("link", { name: "Evim sistemi" }).click();
+    await expect(page).toHaveURL(/\/planner\?tab=evim$/);
+    await expect(page.locator('[data-plan-card="evim-schedule"]')).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/planner");
+    await page.getByRole("link", { name: "Loan simulator" }).click();
+    await expect(page).toHaveURL(/\/planner\?tab=loan$/);
+    await expect(page.locator('[data-plan-card="loan-tracked"]')).toBeVisible({ timeout: 15_000 });
   });
 
   test("More → Phone layout opens the card, from another page and from Settings on another tab", async ({ page }) => {
@@ -272,10 +283,6 @@ test.describe("Pocket desk pages", () => {
       ],
       reports: [{ part: "monthly", find: (p) => p.locator("main table", { has: p.locator("th", { hasText: "Expenses" }) }) }],
       networth: [{ part: "allocation", find: (p) => p.locator("main .pocket-auto-h") }],
-      planner: [
-        { part: "budgets", find: (p) => p.getByText("Monthly budgets", { exact: true }) },
-        { part: "projections", find: (p) => p.locator('main [data-plan-card="projections"]') },
-      ],
       savings: [{ part: "schedule", find: (p) => p.locator("main table", { has: p.locator("td[data-label='Cash out']") }) }],
     };
     for (const run of runs) {
@@ -323,7 +330,9 @@ test("Pocket off: the desk markers change nothing", async ({ page }) => {
   // still the stacked cards Classic shows on a phone
   expect(await monthly.evaluate((node) => getComputedStyle(node).display)).toBe("block");
 
-  await open(page, "planner");
+  // with Pocket off, Plan's forecast is the canvas on any screen
+  await page.goto("/planner");
+  await expect(page.locator("main h1").first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
   // the projections scroll inside their card, at its preset height
   expect(await page.locator('main [data-plan-card="projections"] [data-plan-card-body]').evaluate((node) => getComputedStyle(node).overflowY)).toBe("auto");
