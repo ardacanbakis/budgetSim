@@ -29,14 +29,11 @@ import { NavItem } from "@/components/shell.nav";
 import { AddSheet } from "./addSheet";
 import { AddRequest, HeaderState, PocketChrome, PocketChromeContext } from "./chrome";
 import { Icon, navIcon } from "./icons";
-import { NoteCard } from "./kit";
 import { PocketActionSheet, PocketSheet } from "./sheet";
 import { PullToRefresh } from "./pull";
 import { RateTicker } from "@/components/rateTicker";
 
 /** Pages with work that wants a larger screen; Pocket says so once. */
-const DESK_NOTE = new Set(["/planner"]);
-
 type SheetName = "more" | "currency" | "menu" | "demo" | "pickCard" | "pickAccount";
 
 /**
@@ -61,7 +58,6 @@ export function PocketShell({ sync, children }: { sync: ReactNode; children: Rea
   const transactions = useTransactions();
   const [fourthPref] = usePocketPref(POCKET_KEYS.tab, DEFAULT_FOURTH);
   const [hideAmounts] = usePocketFlag(POCKET_KEYS.hideAmounts);
-  const [noteDismissed, dismissNote] = usePocketFlag(POCKET_KEYS.note + pathname);
 
   const [header, setHeaderState] = useState<HeaderState>({});
   const [condensed, setCondensed] = useState(false);
@@ -353,11 +349,6 @@ export function PocketShell({ sync, children }: { sync: ReactNode; children: Rea
         {settings.data?.showRateTicker ? <RateTicker /> : null}
 
         <main ref={mainRef} className="px-4 pt-1 pb-[calc(var(--pocket-bottom,56px)+var(--pocket-float,0px)+1.5rem)]">
-          {DESK_NOTE.has(pathname) && !noteDismissed ? (
-            <div className="mb-3">
-              <NoteCard onDismiss={() => dismissNote(true)}>{t("pocket.bestOnLarger")}</NoteCard>
-            </div>
-          ) : null}
           {children}
         </main>
 

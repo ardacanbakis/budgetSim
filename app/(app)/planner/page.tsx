@@ -55,6 +55,8 @@ import { ForecastFlow } from "@/components/forecastFlow";
 import { RealTermsCard } from "@/components/realTermsCard";
 import { PocketPlan } from "@/components/pocket/plan";
 import { pocketable } from "@/components/pocket/pocketable";
+import { NoteCard } from "@/components/pocket/kit";
+import { POCKET_KEYS, usePocketFlag } from "@/lib/ui/pocket/prefs";
 import { useCardSpendSettings } from "@/lib/useCardSpend";
 import { CardSize, readingRows, rowHeightPx } from "@/lib/ui/plannerCards";
 import { projectCashflow } from "@/lib/domain/projector";
@@ -144,11 +146,44 @@ function PlanPage() {
 }
 
 /**
- * On a phone with the Pocket layout on, the three cards you read away from
- * a desk; the canvas of scenarios stays where it belongs
- * (components/pocket/plan.tsx).
+ * On a phone with the Pocket layout on, the forecast becomes the three cards
+ * you read away from a desk (components/pocket/plan.tsx); the canvas of
+ * scenarios stays where it belongs.
+ *
+ * Only the forecast, though. Evim sistemi and the loan simulator are the desk
+ * pages they always were, shown on a phone with Classic's markup and Pocket's
+ * marker classes, as the desk-pages e2e spec checks — and they are where the Pocket
+ * forecast's own "the rest is easier on a larger screen" links point, so
+ * swapping the whole route would send those links back to the page they came
+ * from.
  */
-export default pocketable(PlanPage, PocketPlan);
+function PocketPlanPage() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <PocketPlanScreen />
+    </Suspense>
+  );
+}
+
+function PocketPlanScreen() {
+  const { t } = useI18n();
+  const params = useSearchParams();
+  const [noteDismissed, dismissNote] = usePocketFlag(`${POCKET_KEYS.note}/planner`);
+  if (parseTab(params.get("tab"), PLAN_TABS, "forecast") === "forecast") return <PocketPlan />;
+  // the desk page on a phone, and it says so — once, until it's dismissed
+  return (
+    <>
+      {noteDismissed ? null : (
+        <div className="mb-3">
+          <NoteCard onDismiss={() => dismissNote(true)}>{t("pocket.bestOnLarger")}</NoteCard>
+        </div>
+      )}
+      <PlanScreen />
+    </>
+  );
+}
+
+export default pocketable(PlanPage, PocketPlanPage);
 
 /**
  * Plan: the forecast, Evim sistemi and the loan simulator, as tabs. The open
