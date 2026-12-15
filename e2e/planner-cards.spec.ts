@@ -188,9 +188,9 @@ test("custom canvas: a layout saved before the presets loads onto them", async (
   expect(sales[2]).toBe(2); // 3 columns → 2
   expect(sales[3]).toBe(6); // 7 rows → 6
   expect(await boxOf("dev")).toEqual([3, 7, 1, 1]); // pushed clear of the taller projections
-  // budgets had no box, nor did Month in & out (newer than the layout):
-  // they go below everything placed
-  const unplaced = ["budgets", "month"];
+  // budgets had no box, nor did Month in & out, Cash flow or In today's money
+  // (all newer than the layout): they go below everything placed
+  const unplaced = ["budgets", "month", "flow", "real"];
   const placed = await page.locator("[data-card]").evaluateAll(
     (els, skip) => els.filter((el) => !skip.includes(el.getAttribute("data-card")!)).map((el) => el.getAttribute("data-box")!.split(",").map(Number)),
     unplaced
@@ -270,7 +270,9 @@ test.describe("Pocket", () => {
 
   test("390px: full-width cards, no sideways scroll, nothing scrolling inside a card", async ({ page }) => {
     await enterPocket(page);
-    for (const query of ["", "?tab=evim", "?tab=loan"]) {
+    // the forecast is its own screen on a phone now (components/pocket/plan.tsx),
+    // so the canvas is these two tabs
+    for (const query of ["?tab=evim", "?tab=loan"]) {
       await openPlan(page, query);
       await page.waitForTimeout(400);
       const wide = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.documentElement.clientWidth);
@@ -284,22 +286,22 @@ test.describe("Pocket", () => {
     }
 
     // a long card shows its first part; Show all opens the rest in the page
-    await openPlan(page);
-    const sales = page.locator('[data-plan-card="sales"]');
-    const body = sales.locator("[data-plan-card-body]");
+    await openPlan(page, "?tab=evim");
+    const schedule = page.locator('[data-plan-card="evim-schedule"]');
+    const body = schedule.locator("[data-plan-card-body]");
     expect(await body.evaluate((el) => getComputedStyle(el).overflowY)).toBe("clip");
-    const toggle = sales.getByRole("button", { name: "Show all of Everything sold" });
+    const toggle = schedule.getByRole("button", { name: /Show all/ });
     await toggle.scrollIntoViewIfNeeded();
     await expect(toggle).toBeVisible();
-    const closed = await box(sales);
+    const closed = await box(schedule);
     await toggle.click();
-    await expect(sales).toHaveAttribute("data-expanded", "true");
+    await expect(schedule).toHaveAttribute("data-expanded", "true");
     expect(await body.evaluate((el) => getComputedStyle(el).overflowY)).toBe("visible");
-    expect((await box(sales)).height).toBeGreaterThan(closed.height + 200);
+    expect((await box(schedule)).height).toBeGreaterThan(closed.height + 200);
     expect(await innerScrollers(page)).toEqual([]);
 
     // the chart keeps its proportions
-    const chart = await box(page.locator('[data-plan-card="chart"] [data-plan-card-body]'));
+    const chart = await box(page.locator('[data-plan-card="evim-chart"] [data-plan-card-body]'));
     expect(chart.height).toBeGreaterThan(chart.width * 0.6);
     expect(chart.height).toBeLessThan(chart.width);
     await page.screenshot({ path: "e2e/screenshots/planner-cards-pocket.png", fullPage: true });

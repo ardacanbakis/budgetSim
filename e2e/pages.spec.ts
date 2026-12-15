@@ -100,22 +100,32 @@ test.describe("Plan", () => {
 
   test("in Pocket the tabs switch on a phone, and the old address lands on Evim", async ({ page }) => {
     await enterPocket(page);
+    // the forecast has its own phone screen and no tab strip
+    // (components/pocket/plan.tsx, covered in e2e/pocket-desk.spec.ts)
     await page.goto("/planner");
-    await expect(tab(page, FORECAST)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { level: 1, name: "Forecast" })).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveCount(0);
+
+    // the other two tabs are the desk page on a phone, strip and all
+    await page.goto("/planner?tab=evim");
+    await expect(tab(page, EVIM)).toHaveAttribute("aria-selected", "true");
     // the strip fits the screen without pushing the page sideways
     const wide = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.documentElement.clientWidth);
     expect(wide).toBeLessThanOrEqual(0);
-    await tab(page, EVIM).click();
-    await expect(page).toHaveURL(/\/planner\?tab=evim$/);
     await expect(page.getByLabel("Scenario name")).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/pages-plan-evim-pocket.png" });
 
     await page.goto("/savings");
     await expect(page).toHaveURL(/\/planner\?tab=evim$/);
     await expect(tab(page, EVIM)).toHaveAttribute("aria-selected", "true");
+    await tab(page, LOAN).click();
+    await expect(page).toHaveURL(/\/planner\?tab=loan$/);
+    await expect(tab(page, LOAN)).toHaveAttribute("aria-selected", "true");
+
+    // and the Forecast tab leaves the desk page for the phone screen
     await tab(page, FORECAST).click();
     await expect(page).toHaveURL(/\/planner$/);
-    await expect(tab(page, FORECAST)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { level: 1, name: "Forecast" })).toBeVisible();
   });
 });
 

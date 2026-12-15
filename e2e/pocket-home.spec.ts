@@ -86,9 +86,11 @@ test.describe("Pocket home", () => {
     await expect(rows.first()).toContainText(/days? late/);
     await expect(page.getByText(/^Next 7 days · −?\$[\d,]+\.\d\d$/)).toBeVisible();
 
-    // the card statement: the Cards page's figure, and everything owed beneath it
+    // the card statement: the Cards page's figure, and everything owed beneath it.
+    // Not a fixed number — which statement period today falls in moves the
+    // figure, and the row has to agree with the Pay sheet either way (below).
     const card = rows.filter({ hasText: "Bonus Card" });
-    await expect(card).toContainText("−₺20,220.30");
+    await expect(card).toContainText(/−₺[\d,]+\.\d\d/);
     await expect(card).toContainText("Total owed ₺90,220.30");
     await expect(card.getByRole("button", { name: "Pay Bonus Card" })).toBeVisible();
 
@@ -103,10 +105,14 @@ test.describe("Pocket home", () => {
 
   test("Pay opens the card payment form with the Cards page's suggestion", async ({ page }) => {
     await enterPocket(page);
-    await comingUpRows(page).filter({ hasText: "Bonus Card" }).getByRole("button", { name: "Pay Bonus Card" }).click();
+    const row = comingUpRows(page).filter({ hasText: "Bonus Card" });
+    // what the row says is owed, whichever statement period today falls in
+    const shown = (await row.innerText()).match(/−₺([\d,]+\.\d\d)/)![1].replace(/,/g, "");
+    await row.getByRole("button", { name: "Pay Bonus Card" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet.getByRole("heading", { name: /Record payment — Bonus Card/ })).toBeVisible();
-    await expect(sheet.getByLabel("Amount (TRY)")).toHaveValue("20220.3");
+    // the form opens on exactly the figure the row showed, trailing zero and all
+    await expect(sheet.getByLabel("Amount (TRY)")).toHaveValue(String(Number(shown)));
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   });
