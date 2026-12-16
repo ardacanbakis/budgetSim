@@ -100,6 +100,16 @@ test("timers: each can show its total in one unit, remembered on this device", a
   expect(Math.floor(Number((await hours.textContent())!.replace(/,/g, "")) / 24)).toBe(days);
   await expect(moved.locator('[data-unit="days"]')).toHaveCount(0);
 
+  // months and years by the calendar: a year is twelve of its months
+  await showAs.selectOption("months");
+  const months = Number((await moved.locator('[data-total="months"]').textContent())!.replace(/,/g, ""));
+  await expect(moved).toContainText("Months");
+  await showAs.selectOption("years");
+  const years = Number((await moved.locator('[data-total="years"]').textContent())!.replace(/,/g, ""));
+  await expect(moved).toContainText("Years");
+  expect(Math.floor(months / 12)).toBe(Math.floor(years));
+  expect(months).toBeGreaterThan(days / 32);
+
   await showAs.selectOption("seconds");
   const seconds = moved.locator('[data-total="seconds"]');
   const first = await seconds.textContent();

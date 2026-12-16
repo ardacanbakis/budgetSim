@@ -145,7 +145,10 @@ function TimerTile({ timer, now, onEdit }: { timer: DateTimer; now: number; onEd
               maximumFractionDigits: unitDecimals(unit),
             }).format(totalIn(unit, now, target))}
           </div>
-          <div className="text-[10px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{t(`gadgets.${unit}`)}</div>
+          <div className="text-[10px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {/* "years" and "months" already name the calendar line's "{n} y" and "{n} mo" */}
+            {t(unit === "years" ? "gadgets.totalYears" : unit === "months" ? "gadgets.totalMonths" : `gadgets.${unit}`)}
+          </div>
         </div>
       )}
       <div className="mt-2 flex items-start justify-between gap-2">
