@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ReactNode, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AttentionCard, useAttention } from "@/components/attention";
 import { PendingConversions } from "@/components/convertedIncome";
 import { AvgSpendCard } from "@/components/avgSpendCard";
 import { BudgetsCard } from "@/components/budgetsCard";
@@ -21,6 +22,7 @@ import { formatAmount } from "@/lib/domain/currencies";
 import { useDashboardData } from "@/lib/useDashboardData";
 import { useI18n } from "@/lib/i18n";
 import { useRates } from "@/lib/data/queries";
+import { attentionOptions } from "@/lib/ui/cardOptions";
 import { gridCards, headlineStats, isOnIn, profileLayout } from "@/lib/ui/dashboardGrid";
 import { CardId } from "@/lib/ui/dashboardLayout";
 import { dashboardAccountRows } from "@/lib/ui/dashboardAccounts";
@@ -51,7 +53,8 @@ const tooltipStyle = {
  * tablet's and phone's (useDashboardProfile). Edit layout arranges it here;
  * Settings → Dashboard holds both layouts and every option. The headline
  * always shows, and which figures sit under it is one of its options.
- * Reminders that need doing come first, above the grid.
+ * What needs doing leads, in the Needs attention card (components/
+ * attention.tsx); with that card off, as banners above the grid.
  */
 export function DashboardV2() {
   const { t, locale } = useI18n();
@@ -63,6 +66,7 @@ export function DashboardV2() {
   const [editing, setEditing] = useState(false);
   const p = layout ? profileLayout(layout, device.profile) : null;
   const upcoming = useUpcomingItems(d, layout, p ? isOnIn(p, "victvs", navHrefs) : false);
+  const attention = useAttention(layout);
 
   if (!d || !layout || !p || !device.loaded) return <Spinner />;
 
@@ -220,6 +224,7 @@ export function DashboardV2() {
 
   // what each card on the grid draws; the stats live in the headline
   const nodes: Partial<Record<CardId, ReactNode>> = {
+    attention: <AttentionCard attention={attention} className="h-full" />,
     "net-worth": headline,
     accounts: accountsCard,
     upcoming: upcoming ? <UpcomingCard d={d} items={upcoming} days={layout.upcomingDays} variant="v2" className="h-full" /> : null,
@@ -232,18 +237,26 @@ export function DashboardV2() {
       OPTIONAL_CARDS.map((id) => [id, <OptionalCard key={id} id={id} d={d} frame="card" className="h-full" />])
     ) as Record<OptionalCardId, ReactNode>),
   };
+  // Needs attention can leave while there's nothing to do; with it off, the
+  // reminders come back as banners above the grid
+  const attentionShown = gridCards(p, navHrefs).includes("attention");
+  const clear = attention != null && attention.count === 0 && attentionOptions(layout).hideWhenClear;
   const cards: GridCard[] = gridCards(p, navHrefs)
-    .filter((id) => id in nodes)
+    .filter((id) => id in nodes && !(id === "attention" && clear && !editing))
     .map((id) => ({ id, node: nodes[id] }));
 
   return (
     <div className="space-y-[var(--ui-gap)]">
-      {/* what needs doing comes before everything else */}
-      {d.paymentReminders.length + d.bills.length > 0 ? (
-        <CardPaymentReminders reminders={d.paymentReminders} bills={d.bills} />
-      ) : null}
-      <DataCheckNudge />
-      <PendingConversions />
+      {/* what needs doing comes before everything else: in its card, or with the card off, as banners */}
+      {attentionShown ? null : (
+        <>
+          {d.paymentReminders.length + d.bills.length > 0 ? (
+            <CardPaymentReminders reminders={d.paymentReminders} bills={d.bills} />
+          ) : null}
+          <DataCheckNudge />
+          <PendingConversions />
+        </>
+      )}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         {editing ? (

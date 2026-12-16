@@ -39,8 +39,13 @@ const storedLayout = (page: Page) =>
 
 const card = (page: Page, id: string) => page.locator(`[data-card="${id}"]`);
 
-// the cards Classic starts without, as Edit layout offers them
+// the saved order less Needs attention, which leads it but is off on Classic
+const classicOrder = (layout: StoredLayout | null) => layout?.order.filter((id) => id !== "attention");
+
+// the cards Classic starts without, as Edit layout offers them (Needs
+// attention leads the order; Classic keeps its banners until it's turned on)
 const OFF_CHIPS = [
+  "+ Needs attention",
   "+ In gold",
   "+ This month",
   "+ Card statements",
@@ -69,7 +74,8 @@ test.describe("Classic dashboard layout", () => {
 
     await card(page, "goals").getByRole("button", { name: "Hide" }).click();
     await expect(card(page, "goals")).toHaveCount(0);
-    await expect(chips).toHaveText(["+ Goals", ...OFF_CHIPS]);
+    // in the layout's order: after Needs attention, which leads it
+    await expect(chips).toHaveText([OFF_CHIPS[0], "+ Goals", ...OFF_CHIPS.slice(1)]);
     await expect.poll(async () => (await storedLayout(page))?.hidden).toEqual(["goals"]);
 
     await page.reload();
@@ -93,7 +99,7 @@ test.describe("Classic dashboard layout", () => {
     await enterDemo(page);
     await page.getByRole("button", { name: /Edit layout/ }).click();
     await card(page, "safe-to-spend").getByRole("button", { name: "Move up" }).click();
-    await expect.poll(async () => (await storedLayout(page))?.order.slice(0, 2)).toEqual(["safe-to-spend", "net-worth"]);
+    await expect.poll(async () => classicOrder(await storedLayout(page))?.slice(0, 2)).toEqual(["safe-to-spend", "net-worth"]);
     await expect(page.locator("[data-card]").first()).toHaveAttribute("data-card", "safe-to-spend");
 
     await page.reload();
@@ -106,6 +112,7 @@ test.describe("Classic dashboard layout", () => {
     await page.reload();
     await page.getByRole("button", { name: /Düzeni düzenle/ }).click();
     await expect(page.locator("[data-cards-off] button")).toHaveText([
+      "+ Dikkat gerektirenler",
       "+ Altın cinsinden",
       "+ Bu ay",
       "+ Kart ekstreleri",
@@ -587,7 +594,7 @@ test.describe("Edit layout tiles", () => {
     await card(page, last).getByRole("button", { name: "Move to the top" }).click();
     await expect.poll(async () => (await order())[0]).toBe(last);
     await expect(card(page, last).getByRole("button", { name: "Move to the top" })).toBeDisabled();
-    await expect.poll(async () => (await storedLayout(page))?.order[0]).toBe(last);
+    await expect.poll(async () => classicOrder(await storedLayout(page))?.[0]).toBe(last);
 
     // a drag: from anywhere on the bottom tile onto the second place
     const from = (await order()).at(-1)!;

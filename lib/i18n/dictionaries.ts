@@ -28,6 +28,7 @@ import * as fixFile from "./fixFile";
 import * as assets from "./assets";
 import * as goldSale from "./goldSale";
 import * as grid from "./grid";
+import * as attention from "./attention";
 
 export const en = {
   common: {
@@ -480,11 +481,6 @@ export const en = {
     seeBigPurchases: "{count} big purchases on this card",
     seeBigPurchasesOne: "1 big purchase on this card",
     title: "Cards",
-    dueToday: "statement of {amount} is due today",
-    dueTomorrow: "statement of {amount} is due tomorrow",
-    dueOverdue: "statement of {amount} was due {date}",
-    andMore: "+{count} more",
-    goPay: "Record it",
     creditLimit: "Credit limit",
     creditLimitHint: "The agreed limit, so the app can say how much room is left once every installment still to come is counted.",
     limitLeft: "{amount} left of {limit}",
@@ -584,6 +580,7 @@ export const en = {
   assets: assets.en,
   goldSale: goldSale.en,
   grid: grid.en,
+  attention: attention.en,
   monthly: monthly.en,
   debts: debts.en,
   fixfile: fixFile.en,
@@ -1795,11 +1792,6 @@ export const tr: Dictionary = {
     seeBigPurchases: "Bu kartta {count} büyük alışveriş",
     seeBigPurchasesOne: "Bu kartta 1 büyük alışveriş",
     title: "Kartlar",
-    dueToday: "{amount} tutarındaki ekstre bugün son gün",
-    dueTomorrow: "{amount} tutarındaki ekstrenin son günü yarın",
-    dueOverdue: "{amount} tutarındaki ekstrenin son günü {date} idi",
-    andMore: "+{count} tane daha",
-    goPay: "Kaydet",
     creditLimit: "Kart limiti",
     creditLimitHint: "Anlaşılan limit; gelecek tüm taksitler sayıldıktan sonra ne kadar yer kaldığını gösterebilmek için.",
     limitLeft: "{limit} limitin {amount} kadarı boşta",
@@ -1899,6 +1891,7 @@ export const tr: Dictionary = {
   assets: assets.tr,
   goldSale: goldSale.tr,
   grid: grid.tr,
+  attention: attention.tr,
   monthly: monthly.tr,
   debts: debts.tr,
   fixfile: fixFile.tr,

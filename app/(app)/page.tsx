@@ -20,6 +20,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, SortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AttentionCard, useAttention } from "@/components/attention";
 import { PendingConversions } from "@/components/convertedIncome";
 import { AvgSpendCard } from "@/components/avgSpendCard";
 import { BudgetsCard } from "@/components/budgetsCard";
@@ -110,6 +111,7 @@ function DashboardPage() {
 
   const unpaidVictvs = derived?.unpaidVictvs ?? 0;
   const upcoming = useUpcomingItems(derived, layout, layout ? isCardVisible(layout, "victvs", "classic", navHrefs) : false);
+  const attention = useAttention(layout);
 
   // Classic keeps the card grid below; every v2 skin gets the rebuilt layout.
   // Placed after every hook above so the hook order never changes with style.
@@ -155,6 +157,7 @@ function DashboardPage() {
   const unhide = (id: CardId) => update((l) => setCardVisible(l, id, true));
 
   const cardContent: Record<CardId, React.ReactNode> = {
+    attention: <AttentionCard attention={attention} className="h-full" />,
     "net-worth": (
       <Card className="h-full p-4">
         <div className="text-xs text-zinc-500">
@@ -295,11 +298,16 @@ function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1700px]">
-      {derived.paymentReminders.length + derived.bills.length > 0 ? (
-        <CardPaymentReminders reminders={derived.paymentReminders} bills={derived.bills} />
-      ) : null}
-      <DataCheckNudge />
-      <PendingConversions />
+      {/* the banners, unless Needs attention (off here until turned on) lists the same */}
+      {visible.includes("attention") ? null : (
+        <>
+          {derived.paymentReminders.length + derived.bills.length > 0 ? (
+            <CardPaymentReminders reminders={derived.paymentReminders} bills={derived.bills} />
+          ) : null}
+          <DataCheckNudge />
+          <PendingConversions />
+        </>
+      )}
 
       <div className="flex items-center justify-end gap-2">
         {editMode ? <span className="text-xs text-zinc-400">{t("layout.dragHint")}</span> : null}

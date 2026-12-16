@@ -59,7 +59,8 @@ describe("profiles", () => {
   it("keep the headline on, and its stats out of the grid and the cards to add", () => {
     const p = profileLayout(normalizeLayout(null), "desktop");
     const grid = gridCards(p, ALL_PAGES);
-    expect(grid[0]).toBe("net-worth");
+    // what needs doing leads, then the headline
+    expect(grid.slice(0, 2)).toEqual(["attention", "net-worth"]);
     expect(grid).not.toContain("safe-to-spend");
     expect(headlineStats(p, ALL_PAGES)).toEqual(["safe-to-spend", "cc-debt", "victvs"]);
     expect(headlineStats(p, NO_VICTVS)).toEqual(["safe-to-spend", "cc-debt"]);
@@ -73,7 +74,7 @@ describe("profiles", () => {
   it("move a card among those on the grid, the others keeping their places", () => {
     const p = profileLayout(normalizeLayout(null), "desktop");
     const among = gridCards(p, ALL_PAGES);
-    const moved = moveIn(p, among, "goals", "net-worth");
+    const moved = moveIn(p, among, "goals", "attention");
     expect(gridCards(moved, ALL_PAGES)[0]).toBe("goals");
     // a stat between them keeps its slot in the order
     expect(moved.order.indexOf("safe-to-spend")).toBe(p.order.indexOf("safe-to-spend"));
@@ -111,7 +112,8 @@ describe("normalizeLayout's profiles", () => {
       },
     });
     const desktop = layout.profiles.desktop!;
-    expect(desktop.order[0]).toBe("goals");
+    // a card that leads, missing from what was saved, goes first
+    expect(desktop.order.slice(0, 2)).toEqual(["attention", "goals"]);
     expect(desktop.order).toHaveLength(CARD_IDS.length);
     expect(desktop.hidden).toEqual(["budgets"]);
     expect(desktop.shown).toEqual(["trend"]);

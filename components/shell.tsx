@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RateTicker } from "@/components/rateTicker";
-import { CardDueBanner } from "@/components/cardDueBanner";
+import { AttentionNotice } from "@/components/attention";
 import { RateAlertBanner, RateAlertWatcher } from "@/components/rateAlertWatcher";
 import { CommandPalette } from "@/components/commandPalette";
 import { navTitleKey, visibleNav } from "@/components/shell.nav";
@@ -444,6 +444,8 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
               <Link href={home} className="text-base font-semibold md:hidden">BudgetSim</Link>
             )}
             <div className="flex flex-1 items-center justify-end gap-3">
+              {/* what's waiting on you, off the dashboard (where the card itself is) */}
+              <AttentionNotice />
               {v2 ? (
                 <button
                   onClick={() => setPaletteOpen(true)}
@@ -481,7 +483,6 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
             </div>
           </header>
           {showRateTicker ? <RateTicker /> : null}
-          <CardDueBanner />
           <RateAlertBanner />
           </div>
 

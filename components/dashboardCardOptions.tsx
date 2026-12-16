@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
+import { ATTENTION_KINDS, attentionOptions, setAttentionKind, setAttentionOptions } from "@/lib/ui/cardOptions";
 import { changeProfile, isOnIn, profileLayout, setOnIn } from "@/lib/ui/dashboardGrid";
 import {
   CARD_IDS,
@@ -20,9 +21,9 @@ import {
 import { LayoutChange } from "@/lib/ui/useDashboardLayout";
 
 /**
- * What a card on the grid dashboard shows, where it has a say: the
- * headline's figures, how far Upcoming looks, what Month in & out counts as
- * income, and which accounts the Accounts card lists. The same controls on
+ * What a card on the grid dashboard shows, where it has a say: what Needs
+ * attention lists, the headline's figures, how far Upcoming looks, what
+ * Month in & out counts as income, and which accounts the Accounts card lists. The same controls on
  * the dashboard (a card's ⚙ in Edit layout) and in Settings → Dashboard.
  *
  * The headline's figures belong to the profile being edited (a phone can
@@ -30,7 +31,7 @@ import { LayoutChange } from "@/lib/ui/useDashboardLayout";
  * were (dashboardLayout's upcomingDays, monthVictvs, monthBorrowed, accounts).
  */
 
-const OPTION_CARDS: ReadonlySet<CardId> = new Set<CardId>(["net-worth", "upcoming", "month-top", "accounts"]);
+const OPTION_CARDS: ReadonlySet<CardId> = new Set<CardId>(["attention", "net-worth", "upcoming", "month-top", "accounts"]);
 
 export function hasCardOptions(id: CardId): boolean {
   return OPTION_CARDS.has(id);
@@ -55,6 +56,26 @@ export function CardOptions({
   const p = profileLayout(layout, profile);
 
   switch (id) {
+    case "attention": {
+      const options = attentionOptions(layout);
+      return (
+        <OptionGroup title={t("attention.kinds")}>
+          {ATTENTION_KINDS.map((kind) => (
+            <Check
+              key={kind}
+              label={t(`attention.kind_${kind}`)}
+              checked={!options.off.includes(kind)}
+              onChange={(on) => update((l) => setAttentionKind(l, kind, on))}
+            />
+          ))}
+          <Check
+            label={t("attention.hideWhenClear")}
+            checked={options.hideWhenClear}
+            onChange={(on) => update((l) => setAttentionOptions(l, { hideWhenClear: on }))}
+          />
+        </OptionGroup>
+      );
+    }
     case "net-worth":
       return (
         <OptionGroup title={t("grid.headlineFigures")} hint={t("grid.headlineFiguresHint")}>

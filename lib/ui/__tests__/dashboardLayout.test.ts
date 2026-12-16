@@ -58,8 +58,10 @@ describe("normalizeLayout", () => {
       ...[...CLASSIC_TEN].reverse().filter((id) => id !== "goals"),
       ...MONTH_BROWSERS,
     ]);
-    // a card the old layout never heard of is appended, and an optional one stays off
-    expect(layout.order.slice(0, 10)).toEqual([...CLASSIC_TEN].reverse());
+    // a card the old layout never heard of is appended, and an optional one
+    // stays off; the one that leads (Needs attention) goes first instead
+    expect(layout.order.slice(0, 11)).toEqual(["attention", ...[...CLASSIC_TEN].reverse()]);
+    expect(layout.order.at(-1)).toBe("month-statements");
     expect(layout.order).toContain("gold-lens");
     expect(isCardVisible(layout, "gold-lens", "classic", ALL_PAGES)).toBe(false);
   });
@@ -70,7 +72,7 @@ describe("normalizeLayout", () => {
       hidden: ["goals", "ghost", "goals"],
       shown: ["goals", "gold-lens", 7 as unknown as string],
     });
-    expect(layout.order.slice(0, 2)).toEqual(["budgets", "net-worth"]);
+    expect(layout.order.slice(0, 3)).toEqual(["attention", "budgets", "net-worth"]);
     expect(new Set(layout.order).size).toBe(CARD_IDS.length);
     expect(layout.hidden).toEqual(["goals"]);
     expect(layout.shown).toEqual(["gold-lens"]);
@@ -172,7 +174,8 @@ describe("moveCard", () => {
 
   it("moves a card one place among those on screen", () => {
     const next = moveCard(fresh, shown, "cc-debt", -1);
-    expect(next.order.slice(0, 3)).toEqual(["net-worth", "cc-debt", "safe-to-spend"]);
+    // Needs attention, off on Classic, keeps the first slot
+    expect(next.order.slice(0, 4)).toEqual(["attention", "net-worth", "cc-debt", "safe-to-spend"]);
     expect(moveCard(fresh, shown, "net-worth", -1)).toBe(fresh);
     expect(moveCard(fresh, shown, "month-statements", 1)).toBe(fresh);
   });

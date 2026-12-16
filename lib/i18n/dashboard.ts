@@ -12,6 +12,8 @@
  * net-worth card's own label: the e2e finds that card by those words.
  */
 export const en = {
+  card_attention: "Needs attention",
+  cardDesc_attention: "Payments due or late, things to fix and conversions to record, each a click from done",
   "card_net-worth": "Net worth",
   "cardDesc_net-worth": "Everything you hold, less what the cards owe",
   "card_safe-to-spend": "Safe to spend",
@@ -142,6 +144,8 @@ export const en = {
 };
 
 export const tr: typeof en = {
+  card_attention: "Dikkat gerektirenler",
+  cardDesc_attention: "Vadesi gelen ya da geciken ödemeler, düzeltilecekler ve kaydedilecek çevrimler; her biri tek tıkla",
   "card_net-worth": "Toplam varlık",
   "cardDesc_net-worth": "Elindeki her şey, kart borçları düşülerek",
   "card_safe-to-spend": "Harcanabilir",

@@ -384,6 +384,8 @@ export interface DashboardLayout {
    * order, hidden and shown above until it's first changed.
    */
   profiles?: Partial<Record<"desktop" | "tablet", DashboardProfile>>;
+  /** what a card shows, by card id, where it has a say (lib/ui/cardOptions.ts); absent, its defaults */
+  cardOptions?: Record<string, Record<string, unknown>>;
 }
 
 /** One screen's arrangement of the grid dashboard (lib/ui/dashboardGrid.ts). */

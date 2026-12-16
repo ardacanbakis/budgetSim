@@ -118,6 +118,11 @@ export interface CardSpec {
   route?: string;
   span: string;
   grid: GridSpec;
+  /**
+   * Leads the dashboard: in a layout saved before it existed it goes first,
+   * where a new card would otherwise be appended last (Needs attention).
+   */
+  lead?: true;
 }
 
 function spec<Id extends string>(id: Id, rest: Omit<CardSpec, "id" | "labelKey" | "descKey">): CardSpec & { id: Id } {
@@ -134,6 +139,14 @@ const WIDE: readonly Width[] = [6, 8, 9, 12];
 const STAT: GridSpec = { stat: true, widths: [12], desktop: 12, estimate: 0, group: "overview" };
 
 export const CARD_SPECS = [
+  // what needs doing now: the first thing version 2 shows; Classic keeps its
+  // banners and offers this as a card to turn on
+  spec("attention", {
+    defaultOn: { classic: false, v2: true },
+    lead: true,
+    span: "sm:col-span-2 xl:col-span-4",
+    grid: { widths: WIDE, desktop: 12, estimate: 120, group: "overview" },
+  }),
   // version 2 is built around it as its headline, so there it can't go
   spec("net-worth", { defaultOn: ON, always: "v2", route: "/reports", span: "sm:col-span-1", grid: { widths: WIDE, desktop: 12, estimate: 190, group: "overview" } }),
   spec("safe-to-spend", { defaultOn: ON, route: "/reports?tab=timeline", span: "sm:col-span-1", grid: STAT }),
@@ -208,6 +221,7 @@ export interface NormalizedLayout extends DashboardLayout {
   monthBorrowed: boolean;
   /** only the profiles someone has changed; the rest follow order, hidden and shown */
   profiles: Partial<Record<GridProfile, ProfileLayout>>;
+  cardOptions: Record<string, Record<string, unknown>>;
 }
 
 /** The widths a card can take in a profile: its own on a wide screen; half or all on a tablet, if it reads at half. */
@@ -239,8 +253,7 @@ const isHeight = (v: unknown): v is Height => typeof v === "string" && (HEIGHTS 
 function normalizeProfile(saved: unknown, profile: GridProfile): ProfileLayout | undefined {
   if (!saved || typeof saved !== "object") return undefined;
   const raw = saved as Partial<DashboardProfile>;
-  const order = knownIds(raw.order);
-  for (const id of CARD_IDS) if (!order.includes(id)) order.push(id);
+  const order = completeOrder(knownIds(raw.order));
   const hidden = knownIds(raw.hidden);
   const shown = knownIds(raw.shown).filter((id) => !hidden.includes(id));
   const sizes: Record<string, CardSize> = {};
@@ -264,6 +277,16 @@ function normalizeProfiles(saved: unknown): Partial<Record<GridProfile, ProfileL
     if (p) profiles[profile] = p;
   }
   return profiles;
+}
+
+/**
+ * A saved order with every card in it: the ones it lacks (added to the
+ * catalogue since it was saved) appended in catalogue order, except a card
+ * that leads, which goes first.
+ */
+function completeOrder(saved: CardId[]): CardId[] {
+  const missing = CARD_IDS.filter((id) => !saved.includes(id));
+  return [...missing.filter((id) => cardSpec(id).lead), ...saved, ...missing.filter((id) => !cardSpec(id).lead)];
 }
 
 /** Known card ids from a stored list, each once, in the order given. */
@@ -296,8 +319,7 @@ function normalizeAccounts(saved: unknown, accountIds?: Iterable<string>): Dashb
 
 export function normalizeLayout(saved: DashboardLayout | null | undefined, accountIds?: Iterable<string>): NormalizedLayout {
   const raw: Partial<DashboardLayout> = saved && typeof saved === "object" ? saved : {};
-  const order = knownIds(raw.order);
-  for (const id of CARD_IDS) if (!order.includes(id)) order.push(id);
+  const order = completeOrder(knownIds(raw.order));
   const hidden = knownIds(raw.hidden);
   const shown = knownIds(raw.shown).filter((id) => !hidden.includes(id));
   const upcomingDays = UPCOMING_DAYS.find((d) => d === raw.upcomingDays) ?? DEFAULT_UPCOMING_DAYS;
@@ -313,6 +335,8 @@ export function normalizeLayout(saved: DashboardLayout | null | undefined, accou
     monthVictvs,
     monthBorrowed,
     profiles: normalizeProfiles(raw.profiles),
+    // each card reads its own entry (lib/ui/cardOptions.ts); only the shape is checked here
+    cardOptions: raw.cardOptions && typeof raw.cardOptions === "object" && !Array.isArray(raw.cardOptions) ? raw.cardOptions : {},
   };
 }
 

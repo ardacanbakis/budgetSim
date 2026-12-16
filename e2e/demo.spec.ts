@@ -1455,8 +1455,7 @@ test("cards: own page, payment logging, and a per-card schedule", async ({ page 
   await expect(page.getByRole("button", { name: "Assets", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Credit cards")).toHaveCount(0);
   await page.goto("/accounts");
-  // the portfolio's own row, not the overdue-statement banner above the page,
-  // which links to the same place from the chrome (components/cardDueBanner.tsx)
+  // the portfolio's own row
   await expect(page.getByRole("main").getByRole("link", { name: /Bonus Card/ })).toHaveAttribute("href", "/cards");
 
   await page.goto("/cards");
