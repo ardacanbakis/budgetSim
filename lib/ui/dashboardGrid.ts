@@ -51,8 +51,12 @@ export const ROW_PX = 4;
 /** At this viewport width and up, a screen uses the wide arrangement unless told otherwise. */
 export const DESKTOP_MIN_PX = 1280;
 
-/** Below this width of the grid itself, every card takes the whole row: a phone. */
-export const ONE_COLUMN_BELOW_PX = 640;
+/**
+ * Below this width of the grid itself, every card takes the whole row: a
+ * phone. An iPad upright, beside the sidebar, still has the room for two
+ * half-width cards side by side.
+ */
+export const ONE_COLUMN_BELOW_PX = 520;
 
 /** Which arrangement this device uses: picked by its width, or always one of the two. Kept on the device. */
 export const PROFILE_CHOICES = ["auto", "desktop", "tablet"] as const;
@@ -215,7 +219,11 @@ export function rowsFor(px: number, gapPx: number): number {
   return Math.max(1, Math.ceil((Math.max(0, px) + Math.max(0, gapPx)) / ROW_PX));
 }
 
-/** The height a card is given: its fixed preset, or what it measures (its estimate until then). */
+/**
+ * The height a card takes: what it measures on screen (a fixed height's
+ * box, plus Edit layout's bar while that's open), else its fixed preset or,
+ * for one as tall as its content, the catalogue's estimate.
+ */
 export function cardHeightPx(id: CardId, size: CardSize, measured: number | undefined): number {
-  return size.h === "fit" ? (measured ?? cardSpec(id).grid.estimate) : HEIGHT_PX[size.h];
+  return measured ?? (size.h === "fit" ? cardSpec(id).grid.estimate : HEIGHT_PX[size.h]);
 }

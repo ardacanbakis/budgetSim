@@ -1,6 +1,7 @@
 "use client";
 
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useState } from "react";
+import { CardOptions, hasCardOptions } from "@/components/dashboardCardOptions";
 import { HomeSectionsEditor } from "@/components/pocket/homeEditor";
 import { Button, Card, CardHeader, Select } from "@/components/ui";
 import { useApp } from "@/lib/data/provider";
@@ -8,10 +9,37 @@ import { useRates } from "@/lib/data/queries";
 import { useI18n } from "@/lib/i18n";
 import { dashboardAccountLines } from "@/lib/ui/dashboardAccounts";
 import {
+  cardHeightPx,
+  cardsOffIn,
+  changeProfile,
+  copyProfile,
+  gridCards,
+  moveIn,
+  packGrid,
+  PROFILE_CHOICES,
+  ProfileChoice,
+  profileLayout,
+  resetProfile,
+  ROW_PX,
+  rowsFor,
+  setOnIn,
+  setSizeIn,
+  sizeOf,
+} from "@/lib/ui/dashboardGrid";
+import {
+  CARD_GROUPS,
   CARD_IDS,
   cardSpec,
   CardId,
+  CardSize,
+  COLUMNS,
   DashboardStyle,
+  GRID_PROFILES,
+  GridProfile,
+  Height,
+  HEIGHTS,
+  ProfileLayout,
+  widthsFor,
   isCardVisible,
   moveCard,
   navAllows,
@@ -28,6 +56,7 @@ import {
 import { AccountLine } from "@/lib/ui/pocket/portfolioSections";
 import { formatSigned } from "@/lib/ui/pocket/format";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
+import { useDashboardProfile } from "@/lib/ui/useDashboardProfile";
 import { useDashboardData } from "@/lib/useDashboardData";
 
 /**
@@ -45,11 +74,17 @@ const LIMITS = [5, 8, null] as const;
 export const ACCOUNTS_ANCHOR = "accounts";
 
 export function DashboardCardsCard() {
+  const { uiVersion } = useApp();
+  // the version-2 styles arrange a grid of their own; Classic keeps its list
+  return uiVersion === "v2" ? <DashboardGridCard /> : <ClassicCardsCard />;
+}
+
+function ClassicCardsCard() {
   const { t } = useI18n();
-  const { uiStyle, uiVersion } = useApp();
+  const { uiStyle } = useApp();
   const { layout, navHrefs, update } = useDashboardLayout();
   if (!layout) return null;
-  const style: DashboardStyle = uiVersion === "v2" ? "v2" : "classic";
+  const style: DashboardStyle = "classic";
   const customised = layout.hidden.length > 0 || layout.shown.length > 0 || layout.order.some((id, i) => id !== CARD_IDS[i]);
 
   return (
@@ -176,6 +211,335 @@ function UpcomingRange({ value, onChange }: { value: number; onChange: (days: (t
         ))}
       </div>
     </div>
+  );
+}
+
+/* ---------------------------------------------------- the version-2 grid */
+
+/** The width the preview assumes each layout is drawn at, px: a wide screen's grid and an iPad's. */
+const PREVIEW_WIDTH: Record<GridProfile, number> = { desktop: 1400, tablet: 720 };
+/** The gap the preview assumes between cards, px (Calm's). */
+const PREVIEW_GAP = 24;
+
+/**
+ * Settings → Dashboard in a version-2 style: the grid's two layouts, the
+ * wide screen's and the tablet's and phone's (lib/ui/dashboardGrid.ts).
+ *
+ * - Which layout this device uses: the one for its width, or always one.
+ * - A preview of the layout being edited, packed the way the dashboard packs
+ *   it, from each card's estimated height; a box picks its card's row.
+ * - The cards on the dashboard, in order: each with its width, height, a
+ *   step earlier or later, and its options right under it (the headline's
+ *   figures, Upcoming's range, what Month in & out counts, the accounts).
+ * - The cards to add, under their topics.
+ * - Copy the other layout here, or reset this one to follow Classic's choices.
+ */
+function DashboardGridCard() {
+  const { t } = useI18n();
+  const { layout, navHrefs, update } = useDashboardLayout();
+  const device = useDashboardProfile();
+  const [picked, setPicked] = useState<GridProfile | null>(null);
+  const [selected, setSelected] = useState<CardId | null>(null);
+  if (!layout || !device.loaded) return null;
+
+  const profile = picked ?? device.profile;
+  const other: GridProfile = profile === "desktop" ? "tablet" : "desktop";
+  const p = profileLayout(layout, profile);
+  const on = gridCards(p, navHrefs);
+  const off = cardsOffIn(p, navHrefs);
+  const change = (f: (q: ProfileLayout) => ProfileLayout) => update((l) => changeProfile(l, profile, f));
+
+  const select = (id: CardId) => {
+    setSelected(id);
+    document.querySelector(`[data-card-row="${id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        title={t("grid.editorTitle")}
+        action={
+          layout.profiles[profile] ? (
+            <Button variant="ghost" onClick={() => update((l) => resetProfile(l, profile))}>
+              {t("grid.reset")}
+            </Button>
+          ) : undefined
+        }
+      />
+      <div className="space-y-4 p-4">
+        <p className="text-xs text-zinc-500">{t("grid.editorHint")}</p>
+
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div role="tablist" aria-label={t("grid.editorTitle")} className="flex gap-1 rounded-lg bg-[var(--edge-soft)] p-0.5">
+            {GRID_PROFILES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={profile === id}
+                data-profile-tab={id}
+                onClick={() => setPicked(id)}
+                className={`rounded-md px-3 py-1.5 text-left text-sm ${
+                  profile === id ? "bg-[var(--surface)] font-medium shadow-sm" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+                }`}
+              >
+                <span className="block">{t(`grid.profileTab_${id}`)}</span>
+                <span className="block text-[11px] text-zinc-500">{t(`grid.profileDesc_${id}`)}</span>
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2">
+            <span className="text-sm">{t("grid.thisDevice")}</span>
+            <Select value={device.choice} onChange={(e) => device.setChoice(e.target.value as ProfileChoice)} className="w-auto">
+              {PROFILE_CHOICES.map((c) => (
+                <option key={c} value={c}>
+                  {t(`grid.choice_${c}`, { profile: t(`grid.profile_${device.byWidth}`) })}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
+
+        {layout.profiles[profile] ? null : <p className="text-xs text-zinc-500">{t("grid.following")}</p>}
+
+        <GridPreview p={p} profile={profile} cards={on} selected={selected} onSelect={select} />
+
+        <section>
+          <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-400">{t("grid.onDashboard")}</h3>
+          <ul data-dashboard-cards className="mt-1 divide-y divide-[var(--edge-soft)] rounded-lg border border-[var(--edge-soft)]">
+            {on.map((id, index) => (
+              <GridCardRow
+                key={id}
+                id={id}
+                p={p}
+                profile={profile}
+                selected={selected === id}
+                first={index === 0}
+                last={index === on.length - 1}
+                onToggle={(show) => change((q) => setOnIn(q, id, show))}
+                onSize={(size) => change((q) => setSizeIn(q, id, size, profile))}
+                onStep={(by) => change((q) => moveIn(q, gridCards(q, navHrefs), id, by))}
+              >
+                {hasCardOptions(id) ? (
+                  <div className="mt-2 pl-7">
+                    <CardOptions id={id} layout={layout} profile={profile} navHrefs={navHrefs} update={update} />
+                  </div>
+                ) : null}
+              </GridCardRow>
+            ))}
+          </ul>
+        </section>
+
+        {off.length > 0 ? (
+          <section>
+            <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-400">{t("grid.available")}</h3>
+            {CARD_GROUPS.map((group) => {
+              const ids = off.filter((id) => cardSpec(id).grid.group === group);
+              if (ids.length === 0) return null;
+              return (
+                <div key={group} className="mt-2" data-card-group={group}>
+                  <div className="text-xs text-zinc-500">{t(`grid.group_${group}`)}</div>
+                  <ul className="mt-1 divide-y divide-[var(--edge-soft)] rounded-lg border border-dashed border-[var(--edge)]">
+                    {ids.map((id) => (
+                      <li key={id} data-card-row={id} className="flex items-center gap-3 px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={false}
+                          onChange={() => change((q) => setOnIn(q, id, true))}
+                          aria-label={t("dashboard.cardShow", { card: t(cardSpec(id).labelKey) })}
+                          className="h-4 w-4 shrink-0 accent-teal-600"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm text-zinc-500">{t(cardSpec(id).labelKey)}</span>
+                          <span className="block text-xs text-zinc-500">{t(cardSpec(id).descKey)}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </section>
+        ) : null}
+
+        <div className="flex flex-wrap gap-2 border-t border-[var(--edge-soft)] pt-3">
+          <Button variant="ghost" onClick={() => update((l) => copyProfile(l, other, profile))}>
+            {t("grid.copyFrom", { profile: t(`grid.profile_${other}`) })}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function GridCardRow({
+  id,
+  p,
+  profile,
+  selected,
+  first,
+  last,
+  onToggle,
+  onSize,
+  onStep,
+  children,
+}: {
+  id: CardId;
+  p: ProfileLayout;
+  profile: GridProfile;
+  selected: boolean;
+  first: boolean;
+  last: boolean;
+  onToggle: (on: boolean) => void;
+  onSize: (size: Partial<CardSize>) => void;
+  onStep: (by: -1 | 1) => void;
+  children?: ReactNode;
+}) {
+  const { t } = useI18n();
+  const spec = cardSpec(id);
+  const label = t(spec.labelKey);
+  const size = sizeOf(p, id, profile);
+  const fixed = spec.always === "v2";
+  return (
+    <li data-card-row={id} className={`px-3 py-2 ${selected ? "bg-teal-50/60 dark:bg-teal-950/30" : ""}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <input
+          type="checkbox"
+          checked
+          disabled={fixed}
+          onChange={(e) => onToggle(e.target.checked)}
+          aria-label={t("dashboard.cardShow", { card: label })}
+          title={fixed ? t("dashboard.cardAlways") : undefined}
+          className="h-4 w-4 shrink-0 accent-teal-600 disabled:opacity-40"
+        />
+        <span className="min-w-[10rem] flex-1">
+          <span className="block text-sm">{label}</span>
+          <span className="block text-xs text-zinc-500">{t(spec.descKey)}</span>
+        </span>
+        <div className="flex items-center gap-1.5">
+          <div role="group" aria-label={t("grid.widthOf", { card: label })} className="flex rounded-md bg-[var(--edge-soft)] p-0.5">
+            {widthsFor(id, profile).map((w) => (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={size.w === w}
+                aria-label={t(`grid.widthName_${w}`)}
+                title={t(`grid.widthName_${w}`)}
+                onClick={() => onSize({ w })}
+                className={`min-w-7 rounded px-1.5 py-0.5 text-xs tnum ${
+                  size.w === w ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-zinc-950" : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-100"
+                }`}
+              >
+                {t(`grid.width_${w}`)}
+              </button>
+            ))}
+          </div>
+          <Select
+            aria-label={t("grid.heightOf", { card: label })}
+            title={t("grid.heightHint")}
+            value={size.h}
+            onChange={(e) => onSize({ h: e.target.value as Height })}
+            className="!w-auto !py-0.5 text-xs"
+          >
+            {HEIGHTS.map((h) => (
+              <option key={h} value={h}>
+                {t(`grid.height_${h}`)}
+              </option>
+            ))}
+          </Select>
+          <button
+            type="button"
+            onClick={() => onStep(-1)}
+            disabled={first}
+            className="px-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30 dark:hover:text-zinc-200"
+            aria-label={t("grid.moveEarlier", { card: label })}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep(1)}
+            disabled={last}
+            className="px-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30 dark:hover:text-zinc-200"
+            aria-label={t("grid.moveLater", { card: label })}
+          >
+            ↓
+          </button>
+        </div>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/**
+ * The layout being edited, small: packed as the dashboard packs it, with
+ * each card at its estimated (or fixed) height, since the cards themselves
+ * aren't on this page to measure. Clicking a box picks its card's row.
+ */
+function GridPreview({
+  p,
+  profile,
+  cards,
+  selected,
+  onSelect,
+}: {
+  p: ProfileLayout;
+  profile: GridProfile;
+  cards: CardId[];
+  selected: CardId | null;
+  onSelect: (id: CardId) => void;
+}) {
+  const { t } = useI18n();
+  const boxes = packGrid(
+    cards.map((id) => {
+      const size = sizeOf(p, id, profile);
+      return { id, w: size.w, h: rowsFor(cardHeightPx(id, size, undefined), PREVIEW_GAP) };
+    }),
+    COLUMNS
+  );
+  const rows = Math.max(1, ...Object.values(boxes).map((b) => b.y + b.h));
+  // drawn at a third of a wide screen, or half an iPad
+  const scale = profile === "desktop" ? 1 / 3 : 1 / 2;
+  const width = PREVIEW_WIDTH[profile] * scale;
+  const px = (rowsN: number) => rowsN * ROW_PX * scale;
+  return (
+    <figure className="space-y-1">
+      <figcaption className="flex items-baseline justify-between gap-2 text-xs text-zinc-500">
+        <span className="font-medium uppercase tracking-wide text-zinc-400">{t("grid.preview")}</span>
+        <span>{t("grid.previewHint")}</span>
+      </figcaption>
+      <div className="overflow-x-auto rounded-lg bg-[var(--edge-soft)] p-2">
+        <div data-grid-preview={profile} className="relative mx-auto" style={{ width, height: px(rows) }}>
+          {cards.map((id) => {
+            const b = boxes[id];
+            const gap = PREVIEW_GAP * scale;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-preview-card={id}
+                onClick={() => onSelect(id)}
+                title={t(cardSpec(id).labelKey)}
+                className={`absolute overflow-hidden rounded border px-1 text-left text-[10px] leading-tight ${
+                  selected === id
+                    ? "border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200"
+                    : "border-[var(--edge)] bg-[var(--surface)] text-zinc-600 hover:border-teal-500 dark:text-zinc-300"
+                }`}
+                style={{
+                  left: `calc(${(b.x / COLUMNS) * 100}% + ${b.x === 0 ? 0 : gap / 2}px)`,
+                  width: `calc(${(b.w / COLUMNS) * 100}% - ${(b.x === 0 ? 0 : gap / 2) + (b.x + b.w === COLUMNS ? 0 : gap / 2)}px)`,
+                  top: px(b.y),
+                  height: Math.max(8, px(b.h) - gap),
+                }}
+              >
+                <span className="block truncate pt-0.5">{t(cardSpec(id).labelKey)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </figure>
   );
 }
 

@@ -21,6 +21,7 @@ interface StoredLayout {
   accounts?: { hidden: string[]; hideEmpty: boolean; limit: number | null };
   upcomingDays?: number;
   monthVictvs?: boolean;
+  profiles?: Partial<Record<"desktop" | "tablet", { order: string[]; hidden: string[]; shown: string[] }>>;
 }
 
 async function enterDemo(page: Page) {
@@ -328,15 +329,20 @@ test.describe("Version 2 dashboard", () => {
     }
     await expect(page.getByRole("link", { name: /Customise/ })).toHaveAttribute("href", "/settings?tab=dashboard");
 
+    // a 1280px screen uses the wide layout, which nobody has arranged yet
     await page.goto("/settings?tab=dashboard");
-    await expect(page.getByText(/This one uses the Calm style/)).toBeVisible();
-    // the headline can't be turned off in this style
+    await expect(page.getByRole("tab", { name: /Desktop/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText(/Not arranged yet/)).toBeVisible();
+    // the headline can't be turned off in this style; its figures are its options
     await expect(page.getByRole("checkbox", { name: "Show Net worth" })).toBeDisabled();
     await page.getByRole("checkbox", { name: "Show In gold" }).uncheck();
-    await page.getByRole("checkbox", { name: "Show Safe to spend" }).uncheck();
+    await page.getByRole("checkbox", { name: "Safe to spend", exact: true }).uncheck();
     await page.getByRole("checkbox", { name: "Show Upcoming" }).uncheck();
-    await page.getByRole("button", { name: "Move up: Avg monthly spending" }).click();
-    await expect.poll(async () => (await storedLayout(page))?.hidden).toEqual(["gold-lens", "safe-to-spend", "upcoming"]);
+    await page.getByRole("button", { name: "Earlier: Avg monthly spending" }).click();
+    await expect.poll(async () => (await storedLayout(page))?.profiles?.desktop?.hidden).toEqual(["gold-lens", "safe-to-spend", "upcoming"]);
+    // Classic's choices, and the tablet's layout, are left as they were
+    expect((await storedLayout(page))?.hidden).toEqual([]);
+    expect((await storedLayout(page))?.profiles?.tablet).toBeUndefined();
 
     await page.goto("/");
     await expect(page.getByText(/Net worth · USD/)).toBeVisible({ timeout: 15_000 });
@@ -348,10 +354,6 @@ test.describe("Version 2 dashboard", () => {
     const grid = page.locator("[data-card='budgets'], [data-card='goals'], [data-card='avg-spend']");
     await expect(grid).toHaveCount(3);
     expect(await grid.evaluateAll((els) => els.map((el) => el.getAttribute("data-card")))).toEqual(["budgets", "avg-spend", "goals"]);
-    // accounts alone take the full width
-    const width = await card(page, "accounts").evaluate((el) => el.getBoundingClientRect().width);
-    const full = await page.locator("[data-card='monthly-flow']").evaluate((el) => el.getBoundingClientRect().width);
-    expect(Math.abs(width - full)).toBeLessThan(2);
   });
 });
 
@@ -427,8 +429,9 @@ test.describe("Upcoming", () => {
     await expect(upcoming.getByRole("button", { name: /Complete/ }).first()).toBeVisible();
     await expect(upcoming.locator("[data-upcoming=victvs]")).toHaveCount(0);
 
+    // off the headline (one of its figures in this style), the row comes back
     await page.goto("/settings?tab=dashboard");
-    await page.getByRole("checkbox", { name: "Show Unpaid VICTVS" }).uncheck();
+    await page.getByRole("checkbox", { name: "Unpaid VICTVS", exact: true }).uncheck();
     await page.goto("/");
     await expect(upcoming.locator("[data-upcoming=victvs]")).toContainText(/unpaid session/, { timeout: 15_000 });
   });

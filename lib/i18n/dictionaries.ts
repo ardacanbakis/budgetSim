@@ -27,6 +27,7 @@ import * as gadgets from "./gadgets";
 import * as fixFile from "./fixFile";
 import * as assets from "./assets";
 import * as goldSale from "./goldSale";
+import * as grid from "./grid";
 
 export const en = {
   common: {
@@ -582,6 +583,7 @@ export const en = {
   timeline: timeline.en,
   assets: assets.en,
   goldSale: goldSale.en,
+  grid: grid.en,
   monthly: monthly.en,
   debts: debts.en,
   fixfile: fixFile.en,
@@ -1896,6 +1898,7 @@ export const tr: Dictionary = {
   timeline: timeline.tr,
   assets: assets.tr,
   goldSale: goldSale.tr,
+  grid: grid.tr,
   monthly: monthly.tr,
   debts: debts.tr,
   fixfile: fixFile.tr,

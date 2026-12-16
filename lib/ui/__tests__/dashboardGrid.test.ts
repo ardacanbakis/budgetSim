@@ -173,7 +173,9 @@ describe("sizes and screens", () => {
     expect(profileFor(1180, "auto")).toBe("tablet");
     expect(profileFor(1920, "tablet")).toBe("tablet");
     expect(profileFor(800, "desktop")).toBe("desktop");
-    expect(columnsFor(390)).toBe(1);
+    expect(columnsFor(342)).toBe(1);
+    // an iPad upright, beside the sidebar
+    expect(columnsFor(560)).toBe(12);
     expect(columnsFor(900)).toBe(12);
   });
 });
