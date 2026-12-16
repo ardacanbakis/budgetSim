@@ -3,7 +3,8 @@ import { Account, NetWorthSnapshot, Transaction } from "@/lib/data/types";
 import { buildCardBook } from "@/lib/domain/cards";
 import { UsdPerMap } from "@/lib/domain/fx";
 import { cardStandings, findDueCardPayments } from "@/lib/domain/purchases";
-import { debtHref, MonthItem, monthItems, monthStatements, statementRows, thisMonthSummary, topItems, trendPoints } from "../dashboardCards";
+import { debtHref, MonthItem, monthItems, monthStatements, statementRows, thisMonthSummary, topItems, trendPoints, withoutAttention } from "../dashboardCards";
+import { ComingUpItem } from "../pocket/attention";
 
 const usdPer: UsdPerMap = { USD: 1, TRY: 1 / 40, EUR: 1 / 0.9, BTC: 60000, XAU_G: 100 };
 const today = "2026-10-16";
@@ -353,5 +354,19 @@ describe("monthStatements", () => {
     ]);
     expect(nov.totals.toPay).toBe(100);
     expect(at("2027-03").rows).toEqual([]);
+  });
+});
+
+describe("withoutAttention", () => {
+  const planned = (id: string, direction: "income" | "expense") =>
+    ({ kind: "planned", key: id, date: "2026-12-10", overdue: true, tx: { id, direction }, account: { id: "bank" } }) as unknown as ComingUpItem;
+  const card = (id: string) => ({ kind: "card", key: `card-${id}`, date: "2026-12-15", overdue: true, account: { id } }) as unknown as ComingUpItem;
+  const victvs = { kind: "victvs", key: "victvs", amountUsd: 100, count: 2 } as ComingUpItem;
+
+  it("leaves out the bills and the cards Needs attention lists, and keeps the rest", () => {
+    const items = [planned("rent", "expense"), planned("salary", "income"), card("bonus"), card("other"), victvs];
+    const kept = withoutAttention(items, { billIds: ["rent"], cardIds: ["bonus"] });
+    expect(kept.map((i) => i.key)).toEqual(["salary", "card-other", "victvs"]);
+    expect(withoutAttention(items, { billIds: [], cardIds: [] })).toEqual(items);
   });
 });

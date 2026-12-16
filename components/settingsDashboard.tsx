@@ -50,8 +50,6 @@ import {
   setAccountLimit,
   setCardVisible,
   setHideEmpty,
-  setUpcomingDays,
-  UPCOMING_DAYS,
 } from "@/lib/ui/dashboardLayout";
 import { AccountLine } from "@/lib/ui/pocket/portfolioSections";
 import { formatSigned } from "@/lib/ui/pocket/format";
@@ -113,8 +111,11 @@ function ClassicCardsCard() {
             onToggle={(on) => update((l) => setCardVisible(l, id, on))}
             onMove={(delta) => update((l) => moveCard(l, l.order, id, delta))}
           >
-            {id === "upcoming" && isCardVisible(layout, id, style, navHrefs) ? (
-              <UpcomingRange value={layout.upcomingDays} onChange={(d) => update((l) => setUpcomingDays(l, d))} />
+            {/* what an on card shows, under its row: Classic's dashboard has no ⚙ of its own */}
+            {id !== "net-worth" && hasCardOptions(id) && isCardVisible(layout, id, style, navHrefs) ? (
+              <div className="mt-2 pl-7">
+                <CardOptions id={id} layout={layout} profile="desktop" navHrefs={navHrefs} update={update} />
+              </div>
             ) : null}
           </CardRow>
         ))}
@@ -187,30 +188,6 @@ function CardRow({
       </div>
       {children}
     </li>
-  );
-}
-
-function UpcomingRange({ value, onChange }: { value: number; onChange: (days: (typeof UPCOMING_DAYS)[number]) => void }) {
-  const { t } = useI18n();
-  return (
-    <div role="group" aria-label={t("dashboard.upcomingRange")} className="mt-2 flex items-center gap-2 pl-7">
-      <span className="text-xs text-zinc-500">{t("dashboard.upcomingRange")}</span>
-      <div className="flex gap-1 rounded-lg bg-[var(--edge-soft)] p-0.5">
-        {UPCOMING_DAYS.map((d) => (
-          <button
-            key={d}
-            type="button"
-            aria-pressed={value === d}
-            onClick={() => onChange(d)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-              value === d ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-zinc-950" : "text-zinc-600 dark:text-zinc-300"
-            }`}
-          >
-            {t("dashboard.upcomingDaysN", { count: d })}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

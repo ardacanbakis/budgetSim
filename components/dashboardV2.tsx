@@ -9,7 +9,7 @@ import { AvgSpendCard } from "@/components/avgSpendCard";
 import { BudgetsCard } from "@/components/budgetsCard";
 import { CardPaymentReminders } from "@/components/cardPaymentReminder";
 import { DataCheckNudge } from "@/components/dataCheck";
-import { OPTIONAL_CARDS, OptionalCard, OptionalCardId } from "@/components/dashboardCards";
+import { FixedCostsPart, OPTIONAL_CARDS, OptionalCard, OptionalCardId } from "@/components/dashboardCards";
 import { DashboardGrid, GridCard } from "@/components/dashboardGrid";
 import { AccountsLeftOut } from "@/components/dashboardParts";
 import { UpcomingCard, useUpcomingItems } from "@/components/dashboardUpcoming";
@@ -22,7 +22,8 @@ import { formatAmount } from "@/lib/domain/currencies";
 import { useDashboardData } from "@/lib/useDashboardData";
 import { useI18n } from "@/lib/i18n";
 import { useRates } from "@/lib/data/queries";
-import { attentionOptions } from "@/lib/ui/cardOptions";
+import { attentionOptions, upcomingOptions } from "@/lib/ui/cardOptions";
+import { withoutAttention } from "@/lib/ui/dashboardCards";
 import { gridCards, headlineStats, isOnIn, profileLayout } from "@/lib/ui/dashboardGrid";
 import { CardId } from "@/lib/ui/dashboardLayout";
 import { dashboardAccountRows } from "@/lib/ui/dashboardAccounts";
@@ -222,12 +223,31 @@ export function DashboardV2() {
     </Card>
   );
 
+  // Needs attention can leave while there's nothing to do; with it off, the
+  // reminders come back as banners above the grid
+  const attentionShown = gridCards(p, navHrefs).includes("attention");
+  // Upcoming leaves out what that card already says, unless told not to
+  const upcomingOpts = upcomingOptions(layout);
+  const upcomingItems =
+    upcoming && attention && attentionShown && upcomingOpts.skipAttention
+      ? withoutAttention(upcoming, { billIds: attention.bills.map((b) => b.tx.id), cardIds: attention.reminders.map((r) => r.account.id) })
+      : upcoming;
+  const clear = attention != null && attention.count === 0 && attentionOptions(layout).hideWhenClear;
   // what each card on the grid draws; the stats live in the headline
   const nodes: Partial<Record<CardId, ReactNode>> = {
     attention: <AttentionCard attention={attention} className="h-full" />,
     "net-worth": headline,
     accounts: accountsCard,
-    upcoming: upcoming ? <UpcomingCard d={d} items={upcoming} days={layout.upcomingDays} variant="v2" className="h-full" /> : null,
+    upcoming: upcomingItems ? (
+      <UpcomingCard
+        d={d}
+        items={upcomingItems}
+        days={layout.upcomingDays}
+        variant="v2"
+        className="h-full"
+        footer={upcomingOpts.fixedCosts ? <FixedCostsPart d={d} /> : undefined}
+      />
+    ) : null,
     "monthly-flow": flowCard,
     "gold-lens": <GoldLensCard className="h-full" />,
     budgets: <BudgetsCard className="h-full" />,
@@ -237,10 +257,6 @@ export function DashboardV2() {
       OPTIONAL_CARDS.map((id) => [id, <OptionalCard key={id} id={id} d={d} frame="card" className="h-full" />])
     ) as Record<OptionalCardId, ReactNode>),
   };
-  // Needs attention can leave while there's nothing to do; with it off, the
-  // reminders come back as banners above the grid
-  const attentionShown = gridCards(p, navHrefs).includes("attention");
-  const clear = attention != null && attention.count === 0 && attentionOptions(layout).hideWhenClear;
   const cards: GridCard[] = gridCards(p, navHrefs)
     .filter((id) => id in nodes && !(id === "attention" && clear && !editing))
     .map((id) => ({ id, node: nodes[id] }));

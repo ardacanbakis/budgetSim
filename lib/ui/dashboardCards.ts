@@ -5,8 +5,16 @@ import { convert, UsdPerMap } from "@/lib/domain/fx";
 import { CardStanding, DueCardPayment } from "@/lib/domain/purchases";
 import { Pace, pace } from "./pocket/pace";
 import { VictvsCashMonth } from "@/lib/domain/victvsForecast";
-import { statementFigure, StatementFigure } from "./pocket/attention";
+import { ComingUpItem, statementFigure, StatementFigure } from "./pocket/attention";
 import { loanHref } from "./portfolioUrl";
+
+/**
+ * The parts the merged dashboard cards are made of (Month: month-top,
+ * month-statements, this-month; Cards & debt: card-statements, debt;
+ * Recent: changes; Upcoming's fixed costs: commitments), each drawable on
+ * its own by OptionalCard, the way Pocket's Home shows them.
+ */
+export type CardPartId = "this-month" | "card-statements" | "debt" | "commitments" | "changes" | "month-top" | "month-statements";
 
 /**
  * The arithmetic behind the dashboards' optional cards (off until turned on
@@ -396,4 +404,22 @@ export function statementRows(params: {
 /** Where a loan opens: the Portfolio's Debts view with that loan open (lib/ui/portfolioUrl.ts). */
 export function debtHref(loanId?: string | null): string {
   return loanHref(loanId);
+}
+
+/**
+ * Upcoming less what the Needs attention card already lists, so a late bill
+ * or a statement due tomorrow is said once: a planned row it reminds about
+ * (by the row), and a card whose statement it reminds about (by the card).
+ * Income, transfers and anything further ahead stay; so does whatever was
+ * put off until tomorrow there, since the card no longer lists it.
+ */
+export function withoutAttention(
+  items: readonly ComingUpItem[],
+  listed: { billIds: Iterable<string>; cardIds: Iterable<string> }
+): ComingUpItem[] {
+  const bills = new Set(listed.billIds);
+  const cards = new Set(listed.cardIds);
+  return items.filter((item) =>
+    item.kind === "planned" ? !bills.has(item.tx.id) : item.kind === "card" ? !cards.has(item.account.id) : true
+  );
 }

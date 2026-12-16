@@ -82,8 +82,8 @@ describe("profiles", () => {
 
   it("snap a size to the widths a card takes in that profile", () => {
     const p = profileLayout(normalizeLayout(null), "desktop");
-    // a quarter is too narrow for Month in & out; half is the nearest it takes
-    expect(sizeOf(setSizeIn(p, "month-top", { w: 3 }, "desktop"), "month-top", "desktop").w).toBe(6);
+    // a quarter is too narrow for the Month card; half is the nearest it takes
+    expect(sizeOf(setSizeIn(p, "month", { w: 3 }, "desktop"), "month", "desktop").w).toBe(6);
     const tall = setSizeIn(p, "upcoming", { h: "l" }, "desktop");
     expect(sizeOf(tall, "upcoming", "desktop")).toEqual({ w: 6, h: "l" });
     // a third saved for a wide screen reads as half on a tablet

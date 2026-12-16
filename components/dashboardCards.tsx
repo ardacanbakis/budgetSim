@@ -18,10 +18,11 @@ import { cardStandings } from "@/lib/domain/purchases";
 import { templateProgress } from "@/lib/domain/templateStatus";
 import { useI18n } from "@/lib/i18n";
 import { RECURRING_HREF } from "@/lib/ui/recurringUrl";
+import { cardsDebtOptions, MonthSection, monthOptions, recentOptions, victvsOutlookMonths } from "@/lib/ui/cardOptions";
 import { CardId, setMonthBorrowed, setMonthVictvs } from "@/lib/ui/dashboardLayout";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
 import { typicalPayoutDay } from "@/lib/domain/timeline";
-import { debtHref, MonthItem, monthItems, monthStatements, statementRows, thisMonthSummary, topItems, trendPoints } from "@/lib/ui/dashboardCards";
+import { CardPartId, debtHref, MonthItem, monthItems, monthStatements, statementRows, thisMonthSummary, topItems, trendPoints } from "@/lib/ui/dashboardCards";
 import { monthlyCommitments } from "@/lib/ui/pocket/commitments";
 import { formatRow, formatSigned } from "@/lib/ui/pocket/format";
 import { AMOUNT_SLOT, recentRows, RECENT_DAYS } from "@/lib/ui/pocket/homeSections";
@@ -45,32 +46,17 @@ import { useFormatDate } from "@/lib/useFormatDate";
  * whole card is a link to its page.
  */
 
-export type OptionalCardId = Extract<
-  CardId,
-  | "this-month"
-  | "card-statements"
-  | "trend"
-  | "debt"
-  | "commitments"
-  | "recent"
-  | "changes"
-  | "victvs-outlook"
-  | "month-top"
-  | "month-statements"
->;
+/** The dashboards' cards OptionalCard draws, by their catalogue id. */
+export type OptionalCardId = Extract<CardId, "month" | "cards-debt" | "trend" | "recent" | "victvs-outlook">;
 
-export const OPTIONAL_CARDS: readonly OptionalCardId[] = [
-  "this-month",
-  "card-statements",
-  "trend",
-  "debt",
-  "commitments",
-  "recent",
-  "changes",
-  "victvs-outlook",
-  "month-top",
-  "month-statements",
-];
+export const OPTIONAL_CARDS: readonly OptionalCardId[] = ["month", "cards-debt", "trend", "recent", "victvs-outlook"];
+
+/**
+ * What OptionalCard can draw: the dashboards' cards, and the parts the merged
+ * cards are made of, which Pocket's Home still shows one at a time
+ * (lib/ui/pocket/homeSections.ts SECTION_CARD).
+ */
+export type BodyId = OptionalCardId | CardPartId;
 
 const stop = (e: React.MouseEvent) => e.stopPropagation();
 const linkClass = "text-xs text-teal-600 hover:underline dark:text-teal-400";
@@ -82,7 +68,7 @@ export function OptionalCard({
   frame,
   className,
 }: {
-  id: OptionalCardId;
+  id: BodyId;
   d: DashboardData;
   frame: "card" | "section";
   className?: string;
@@ -91,22 +77,27 @@ export function OptionalCard({
   const title = t(`dashboard.card_${id}`);
   const body = (() => {
     switch (id) {
+      case "month":
+        return <MonthBody d={d} />;
+      case "cards-debt":
+        return <CardsDebtBody d={d} />;
+      case "trend":
+        return <TrendBody d={d} />;
+      case "recent":
+        return <RecentCardBody d={d} />;
+      case "victvs-outlook":
+        return <VictvsOutlookBody />;
+      // the parts, one at a time
       case "this-month":
         return <ThisMonthBody d={d} />;
       case "card-statements":
         return <StatementsBody d={d} />;
-      case "trend":
-        return <TrendBody d={d} />;
       case "debt":
         return <DebtBody d={d} />;
       case "commitments":
-        return <CommitmentsBody d={d} />;
-      case "recent":
-        return <RecentBody d={d} />;
+        return <FixedCostsBody d={d} />;
       case "changes":
         return <ChangesBody />;
-      case "victvs-outlook":
-        return <VictvsOutlookBody />;
       case "month-top":
         return <MonthTopBody d={d} />;
       case "month-statements":
@@ -143,7 +134,8 @@ function Line({ label, children }: { label: ReactNode; children: ReactNode }) {
 
 /* ------------------------------------------------------------ this month */
 
-function ThisMonthBody({ d }: { d: DashboardData }) {
+/** This month against a usual one; `lists`: every line of it under the figures, as the card of its own had. */
+function ThisMonthBody({ d, lists = true }: { d: DashboardData; lists?: boolean }) {
   const { t, locale } = useI18n();
   const { displayCurrency } = useApp();
   const m = useMemo(() => thisMonthSummary(d.flow, d.today), [d.flow, d.today]);
@@ -222,9 +214,13 @@ function ThisMonthBody({ d }: { d: DashboardData }) {
           />
         </div>
       ) : null}
-      <MonthList title={t("dashboard.income")} items={items.income} kind="income" />
-      <MonthList title={t("dashboard.expense")} items={items.expense} kind="expense" />
-      <p className={muted}>{t("dashboard.cashBasis")}</p>
+      {lists ? (
+        <>
+          <MonthList title={t("dashboard.income")} items={items.income} kind="income" />
+          <MonthList title={t("dashboard.expense")} items={items.expense} kind="expense" />
+          <p className={muted}>{t("dashboard.cashBasis")}</p>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -318,10 +314,26 @@ export function MonthInOut() {
   return <MonthTopBody d={d} />;
 }
 
+/** Month in & out on its own: its month stepper, and its switches in the card. */
 function MonthTopBody({ d }: { d: DashboardData }) {
+  const nav = useMonthStep(d.today);
+  return (
+    <div className="space-y-3">
+      <MonthStepper {...nav} />
+      <InOut d={d} month={nav.month} rows={10} switches />
+    </div>
+  );
+}
+
+/**
+ * A month's income and expenses: the totals, and each side's biggest lines
+ * (`rows` of them, 0 for all). The VICTVS forecast and borrowed money count
+ * as income as the layout says; `switches` puts those two choices in the
+ * card itself (in the Month card they're among its options instead).
+ */
+function InOut({ d, month, rows, switches }: { d: DashboardData; month: string; rows: number; switches: boolean }) {
   const { t } = useI18n();
   const { displayCurrency } = useApp();
-  const nav = useMonthStep(d.today);
   // the VICTVS forecast as income: optional, synced with the layout, and
   // only offered while the VICTVS page is in the menus
   const { layout, navHrefs, update } = useDashboardLayout();
@@ -350,11 +362,11 @@ function MonthTopBody({ d }: { d: DashboardData }) {
         usdPer: d.usdPer,
         display: displayCurrency,
         includeLegacy: d.includeLegacy,
-        month: nav.month,
+        month,
         victvs,
         includeBorrowed: withBorrowed,
       }),
-    [d.transactions, d.accounts, d.book, d.today, d.usdPer, d.includeLegacy, displayCurrency, nav.month, victvs, withBorrowed]
+    [d.transactions, d.accounts, d.book, d.today, d.usdPer, d.includeLegacy, displayCurrency, month, victvs, withBorrowed]
   );
   const { incomeDone, incomeAhead, expenseDone, expenseAhead } = items.totals;
   const income = incomeDone + incomeAhead;
@@ -363,7 +375,6 @@ function MonthTopBody({ d }: { d: DashboardData }) {
   const empty = items.income.length === 0 && items.expense.length === 0;
   return (
     <div className="@container space-y-3">
-      <MonthStepper {...nav} />
       {empty ? (
         <p className={muted}>{t("dashboard.nothingInMonth")}</p>
       ) : (
@@ -384,13 +395,13 @@ function MonthTopBody({ d }: { d: DashboardData }) {
           </div>
           {/* side by side once the card is wide enough for a label to read, else one under the other */}
           <div className="grid gap-3 @2xl:grid-cols-2 @2xl:gap-6">
-            <TopList title={t("dashboard.income")} items={items.income} kind="income" />
-            <TopList title={t("dashboard.expense")} items={items.expense} kind="expense" />
+            <TopList title={t("dashboard.income")} items={items.income} kind="income" limit={rows} />
+            <TopList title={t("dashboard.expense")} items={items.expense} kind="expense" limit={rows} />
           </div>
           <p className={muted}>{t("dashboard.cashBasis")}</p>
         </>
       )}
-      {layout ? (
+      {layout && switches ? (
         // a click here is the card's own, not Classic's whole-card link
         <div className="flex flex-wrap gap-x-4 gap-y-1" onClick={stop}>
           {victvsOffered ? (
@@ -432,11 +443,11 @@ const ITEM_TAG = {
   forecast: "dashboard.monthForecast",
 } as const;
 
-/** One side of the month: its ten biggest lines, and what the rest come to. */
-function TopList({ title, items, kind }: { title: string; items: MonthItem[]; kind: "income" | "expense" }) {
+/** One side of the month: its `limit` biggest lines (all, with 0), and what the rest come to. */
+function TopList({ title, items, kind, limit }: { title: string; items: MonthItem[]; kind: "income" | "expense"; limit: number }) {
   const { t, locale } = useI18n();
   const { displayCurrency } = useApp();
-  const { top, rest } = useMemo(() => topItems(items, 10), [items]);
+  const { top, rest } = useMemo(() => topItems(items, limit > 0 ? limit : items.length), [items, limit]);
   const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-GB", { day: "numeric", month: "short" });
   return (
     <div data-top-list={kind} className="min-w-0">
@@ -479,19 +490,29 @@ function TopList({ title, items, kind }: { title: string; items: MonthItem[]; ki
   );
 }
 
+/** Statements by month on its own, with its month stepper. */
 function MonthStatementsBody({ d }: { d: DashboardData }) {
+  const nav = useMonthStep(d.today);
+  return (
+    <div className="space-y-3">
+      <MonthStepper {...nav} />
+      <MonthStatementsList d={d} month={nav.month} />
+    </div>
+  );
+}
+
+/** Every card's statement for one month, paid, planned or expected, and their total. */
+function MonthStatementsList({ d, month }: { d: DashboardData; month: string }) {
   const { t, locale } = useI18n();
   const { displayCurrency } = useApp();
-  const nav = useMonthStep(d.today);
   const { rows, totals } = useMemo(
-    () => monthStatements({ accounts: d.accounts, book: d.book, today: d.today, month: nav.month, usdPer: d.usdPer, display: displayCurrency }),
-    [d.accounts, d.book, d.today, d.usdPer, displayCurrency, nav.month]
+    () => monthStatements({ accounts: d.accounts, book: d.book, today: d.today, month, usdPer: d.usdPer, display: displayCurrency }),
+    [d.accounts, d.book, d.today, d.usdPer, displayCurrency, month]
   );
   const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-GB", { day: "numeric", month: "short" });
   const tag = { paid: "dashboard.statementPaid", planned: "dashboard.monthPlanned", expected: "dashboard.monthExpected" } as const;
   return (
     <div className="space-y-3">
-      <MonthStepper {...nav} />
       {rows.length === 0 ? (
         <p className={muted}>{t("dashboard.noStatementsMonth")}</p>
       ) : (
@@ -532,7 +553,8 @@ function MonthStatementsBody({ d }: { d: DashboardData }) {
 
 /* ------------------------------------------------------- card statements */
 
-function StatementsBody({ d }: { d: DashboardData }) {
+/** Each card's statement now: what's due and when, `limit` the share of its limit used, `ahead` its next statements. */
+function StatementsBody({ d, limit = true, ahead = true }: { d: DashboardData; limit?: boolean; ahead?: boolean }) {
   const { t, locale } = useI18n();
   const [paying, setPaying] = useState<Account | null>(null);
   const rows = useMemo(
@@ -564,7 +586,7 @@ function StatementsBody({ d }: { d: DashboardData }) {
     <div className="space-y-3">
       {rows.active.length === 0 ? <p className={muted}>{t("dashboard.noStatements")}</p> : null}
       {rows.active.map(({ account, standing, figure, next }) => {
-        const used = account.creditLimit ? Math.min(1, Math.max(0, standing.owed / account.creditLimit)) : null;
+        const used = limit && account.creditLimit ? Math.min(1, Math.max(0, standing.owed / account.creditLimit)) : null;
         return (
           <div key={account.id} data-statement={account.name} className="space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -603,7 +625,7 @@ function StatementsBody({ d }: { d: DashboardData }) {
                 <div className={`h-full rounded-full ${used > 0.9 ? "bg-red-500" : "bg-teal-600"}`} style={{ width: `${used * 100}%` }} />
               </div>
             ) : null}
-            {next.length > 0 ? (
+            {ahead && next.length > 0 ? (
               <p className={`${muted} tabular-nums`}>
                 {next.map((n, i) => (
                   <span key={n.month}>
@@ -766,7 +788,8 @@ function DebtBody({ d }: { d: DashboardData }) {
 
 /* ----------------------------------------------------------- commitments */
 
-function CommitmentsBody({ d }: { d: DashboardData }) {
+/** What the recurring items take and bring in a month, the next one, and any to confirm (Upcoming's fixed-costs line). */
+export function FixedCostsBody({ d }: { d: DashboardData }) {
   const { t } = useI18n();
   const { displayCurrency } = useApp();
   const fmtDate = useFormatDate();
@@ -825,12 +848,12 @@ function ChangesBody() {
   );
 }
 
-function RecentBody({ d }: { d: DashboardData }) {
+function RecentBody({ d, days = RECENT_DAYS }: { d: DashboardData; days?: number }) {
   const { t, locale } = useI18n();
   const fmtDate = useFormatDate();
   const accountsById = useMemo(() => new Map(d.accounts.map((a) => [a.id, a])), [d.accounts]);
-  const rows = useMemo(() => recentRows(d.transactions, d.book, accountsById, d.today), [d.transactions, d.book, accountsById, d.today]);
-  if (rows.length === 0) return <p className={muted}>{t("dashboard.nothingRecent", { count: RECENT_DAYS })}</p>;
+  const rows = useMemo(() => recentRows(d.transactions, d.book, accountsById, d.today, { days }), [d.transactions, d.book, accountsById, d.today, days]);
+  if (rows.length === 0) return <p className={muted}>{t("dashboard.nothingRecent", { count: days })}</p>;
   return (
     <ul className="divide-y divide-[var(--edge-soft)]">
       {rows.map((tx) => {
@@ -859,7 +882,124 @@ function RecentBody({ d }: { d: DashboardData }) {
 /* --------------------------------------------------------- VICTVS outlook */
 
 function VictvsOutlookBody() {
-  const forecast = useVictvsForecast(3);
+  const { layout } = useDashboardLayout();
+  const months = layout ? victvsOutlookMonths(layout) : 3;
+  const forecast = useVictvsForecast(months);
   if (!forecast) return <Spinner />;
-  return <VictvsForecastView forecast={forecast} rows={3} />;
+  return <VictvsForecastView forecast={forecast} rows={months} />;
+}
+
+/** Upcoming's fixed-costs line, under its list (what the Fixed costs card was). */
+export function FixedCostsPart({ d }: { d: DashboardData }) {
+  const { t } = useI18n();
+  return (
+    <section data-upcoming-fixed>
+      <PartTitle>{t("dashboard.fixedCostsTitle")}</PartTitle>
+      <FixedCostsBody d={d} />
+    </section>
+  );
+}
+
+/* --------------------------------------------------- the merged cards */
+
+/** A small heading over one part of a merged card. */
+function PartTitle({ children }: { children: ReactNode }) {
+  return <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{children}</p>;
+}
+
+/**
+ * Month: one month, stepped back or ahead, in the parts its options keep
+ * (lib/ui/cardOptions.ts monthOptions): its pace against a usual month (this
+ * month only), its income and expenses, and its card statements.
+ */
+function MonthBody({ d }: { d: DashboardData }) {
+  const { t } = useI18n();
+  const { layout } = useDashboardLayout();
+  const nav = useMonthStep(d.today);
+  const options = layout ? monthOptions(layout) : null;
+  if (!options) return <Spinner />;
+  const on = (section: MonthSection) => options.sections.includes(section);
+  // pace is against the month under way; another month has nothing to pace
+  const pace = on("pace") && nav.offset === 0;
+  return (
+    <div className="space-y-4">
+      <MonthStepper {...nav} />
+      {pace ? (
+        <section data-month-section="pace">
+          <PartTitle>{t("dashboard.section_pace")}</PartTitle>
+          <ThisMonthBody d={d} lists={false} />
+        </section>
+      ) : null}
+      {on("inout") ? (
+        <section data-month-section="inout">
+          {pace ? <PartTitle>{t("dashboard.section_inout")}</PartTitle> : null}
+          <InOut d={d} month={nav.month} rows={options.rows} switches={false} />
+        </section>
+      ) : null}
+      {on("statements") ? (
+        <section data-month-section="statements" className={on("inout") || pace ? "border-t border-[var(--edge-soft)] pt-3" : undefined}>
+          <PartTitle>{t("dashboard.section_statements")}</PartTitle>
+          <MonthStatementsList d={d} month={nav.month} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Cards & debt: each card's statement (with or without its limit and the
+ * months ahead), and what's owed in all with the debt-free date, as its
+ * options keep them (cardsDebtOptions). The debt part follows the Portfolio,
+ * where debts live: out of the menus, it goes.
+ */
+function CardsDebtBody({ d }: { d: DashboardData }) {
+  const { t } = useI18n();
+  const { layout, navHrefs } = useDashboardLayout();
+  const options = layout ? cardsDebtOptions(layout) : null;
+  if (!options) return <Spinner />;
+  const debt = options.sections.includes("debt") && navHrefs.includes("/accounts");
+  // with only the debt part chosen and the Portfolio out of the menus, the statements stand in
+  const statements = options.sections.includes("statements") || !debt;
+  return (
+    <div className="space-y-4">
+      {statements ? (
+        <section data-cards-section="statements">
+          {debt ? <PartTitle>{t("dashboard.section_cardStatements")}</PartTitle> : null}
+          <StatementsBody d={d} limit={options.limit} ahead={options.ahead} />
+        </section>
+      ) : null}
+      {debt ? (
+        <section data-cards-section="debt" className={statements ? "border-t border-[var(--edge-soft)] pt-3" : undefined}>
+          <PartTitle>{t("dashboard.section_debt")}</PartTitle>
+          <DebtBody d={d} />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/** Recent: money that moved in the last days and the last edits, as its options keep them (recentOptions). */
+function RecentCardBody({ d }: { d: DashboardData }) {
+  const { t } = useI18n();
+  const { layout } = useDashboardLayout();
+  const options = layout ? recentOptions(layout) : null;
+  if (!options) return <Spinner />;
+  const money = options.sections.includes("money");
+  const edits = options.sections.includes("edits");
+  return (
+    <div className="space-y-4">
+      {money ? (
+        <section data-recent-section="money">
+          {edits ? <PartTitle>{t("dashboard.section_money")}</PartTitle> : null}
+          <RecentBody d={d} days={options.days} />
+        </section>
+      ) : null}
+      {edits ? (
+        <section data-recent-section="edits" className={money ? "border-t border-[var(--edge-soft)] pt-3" : undefined}>
+          {money ? <PartTitle>{t("dashboard.section_edits")}</PartTitle> : null}
+          <ChangesBody />
+        </section>
+      ) : null}
+    </div>
+  );
 }

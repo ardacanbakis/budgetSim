@@ -47,14 +47,10 @@ const classicOrder = (layout: StoredLayout | null) => layout?.order.filter((id) 
 const OFF_CHIPS = [
   "+ Needs attention",
   "+ In gold",
-  "+ This month",
-  "+ Card statements",
   "+ 12-month trend",
-  "+ Debts",
-  "+ Fixed costs",
   "+ Recent activity",
-  "+ Recent changes",
   "+ VICTVS outlook",
+  "+ Cards & debt",
 ];
 
 test.describe("Classic dashboard layout", () => {
@@ -114,14 +110,10 @@ test.describe("Classic dashboard layout", () => {
     await expect(page.locator("[data-cards-off] button")).toHaveText([
       "+ Dikkat gerektirenler",
       "+ Altın cinsinden",
-      "+ Bu ay",
-      "+ Kart ekstreleri",
       "+ 12 aylık gidişat",
-      "+ Borçlar",
-      "+ Sabit ödemeler",
       "+ Son hareketler",
-      "+ Son değişiklikler",
       "+ VICTVS görünümü",
+      "+ Kartlar ve borç",
     ]);
     await expect(page.getByRole("link", { name: /Diğer seçenekler/ })).toBeVisible();
   });
@@ -431,29 +423,31 @@ test.describe("Upcoming", () => {
     await page.evaluate(() => localStorage.setItem("renovator-ui-style", "calm"));
     await page.reload();
     const upcoming = card(page, "upcoming");
-    await expect(upcoming.locator("[data-upcoming=card]").filter({ hasText: "Bonus Card" })).toBeVisible({ timeout: 15_000 });
-    await expect(upcoming.getByText("Move to savings")).toHaveCount(1);
+    await expect(upcoming.getByText("Move to savings")).toHaveCount(1, { timeout: 15_000 });
+    // the late statement is Needs attention's to say, so Upcoming leaves it out
+    await expect(card(page, "attention").getByText(/Bonus Card statement/)).toBeVisible();
+    await expect(upcoming.locator("[data-upcoming=card]").filter({ hasText: "Bonus Card" })).toHaveCount(0);
     await expect(upcoming.getByRole("button", { name: /Complete/ }).first()).toBeVisible();
     await expect(upcoming.locator("[data-upcoming=victvs]")).toHaveCount(0);
 
-    // off the headline (one of its figures in this style), the row comes back
+    // off the headline (one of its figures in this style), the row comes back;
+    // and told to list everything, Upcoming has the statement again, with Pay
     await page.goto("/settings?tab=dashboard");
     await page.getByRole("checkbox", { name: "Unpaid VICTVS", exact: true }).uncheck();
+    await page.getByRole("checkbox", { name: "Leave out what Needs attention already lists" }).uncheck();
     await page.goto("/");
     await expect(upcoming.locator("[data-upcoming=victvs]")).toContainText(/unpaid session/, { timeout: 15_000 });
+    await expect(upcoming.locator("[data-upcoming=card]").filter({ hasText: "Bonus Card" })).toBeVisible();
   });
 });
 
 test.describe("Optional cards", () => {
   // each card, and something only it shows
   const CARDS: Array<[string, string, (scope: ReturnType<typeof card>) => ReturnType<typeof card>]> = [
-    ["this-month", "This month", (c) => c.getByText("Cash basis")],
-    ["card-statements", "Card statements", (c) => c.locator('[data-statement="Bonus Card"]')],
     ["trend", "12-month trend", (c) => c.getByRole("img")],
-    ["debt", "Debts", (c) => c.getByText("Owed in all")],
-    ["commitments", "Fixed costs", (c) => c.getByText("Out a month")],
-    ["recent", "Recent activity", (c) => c.locator("[data-optional-card=recent]")],
+    ["recent", "Recent activity", (c) => c.locator("[data-recent-section=money]")],
     ["victvs-outlook", "VICTVS outlook", (c) => c.locator("[data-victvs-forecast]")],
+    ["cards-debt", "Cards & debt", (c) => c.locator('[data-statement="Bonus Card"]')],
   ];
 
   test("each turns on from Settings on Classic and version 2, and none says net worth", async ({ page }) => {
@@ -467,11 +461,14 @@ test.describe("Optional cards", () => {
       await expect(card(page, id)).toBeVisible({ timeout: 15_000 });
       await expect(mark(card(page, id)).first()).toBeVisible();
     }
+    // Cards & debt has both its parts, and Recent its edits too
+    await expect(card(page, "cards-debt").locator("[data-cards-section=debt]")).toContainText("Owed in all");
+    await expect(card(page, "recent").locator("[data-recent-section=edits]")).toBeVisible();
     // the strict match the other specs enter the demo by still finds one element
     await expect(page.getByText(/Net worth|Toplam varlık/)).toBeVisible();
 
     // Pay on a statement opens the payment form, not the card's page
-    await card(page, "card-statements").getByRole("button", { name: "Pay Bonus Card" }).click();
+    await card(page, "cards-debt").getByRole("button", { name: "Pay Bonus Card" }).click();
     await expect(page.getByText(/ — Bonus Card$/)).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
     await page.keyboard.press("Escape");
@@ -482,31 +479,33 @@ test.describe("Optional cards", () => {
     for (const [id, , mark] of CARDS) await expect(mark(card(page, id)).first()).toBeVisible();
   });
 
-  test("This month lists every income and expense of the month, done and still to come", async ({ page }) => {
+  test("a layout from before the merges keeps what it showed, in the cards that took it in", async ({ page }) => {
     await enterDemo(page);
     await page.evaluate((key) => {
       const store = JSON.parse(localStorage.getItem(key) ?? "{}");
-      store.settings.dashboardLayout = { order: [], hidden: [], shown: ["this-month"] };
+      // This month and Fixed costs on, Statements by month off
+      store.settings.dashboardLayout = { order: [], hidden: ["month-statements"], shown: ["this-month", "commitments"] };
       localStorage.setItem(key, JSON.stringify(store));
     }, DEMO_KEY);
     await page.goto("/");
-    const month = card(page, "this-month");
+    const month = card(page, "month");
     await expect(month).toBeVisible({ timeout: 15_000 });
-    // the demo's salary is in, rent and the market are out
-    const income = month.locator("[data-month-list=income]");
-    const expense = month.locator("[data-month-list=expense]");
-    await expect(income.locator("li").first()).toBeVisible();
-    await expect(expense.locator("li").first()).toBeVisible();
+    // This month's pace, Month in & out's lists, no statements
+    await expect(month.locator("[data-month-section=pace] [data-month-ahead]")).toContainText("By month end");
+    const expense = month.locator("[data-top-list=expense]");
     await expect(expense).toContainText("Weekly market");
     // a card's statement shows as the payment, never as the charges it covers
     await expect(expense).not.toContainText("Migros + market");
-    // done lines and lines still to come both
     await expect(month.locator("[data-month-item=done]").first()).toBeVisible();
     await expect(month.locator("[data-month-item=planned], [data-month-item=expected]").first()).toBeVisible();
-    await expect(month.locator("[data-month-ahead]")).toContainText("By month end");
+    await expect(month.locator("[data-month-section=statements]")).toHaveCount(0);
+    // Fixed costs is Upcoming's line now
+    await expect(card(page, "upcoming").locator("[data-upcoming-fixed]")).toContainText("Out a month");
+    // nothing is written just by reading it
+    expect((await storedLayout(page))?.shown).toEqual(["this-month", "commitments"]);
   });
 
-  test("the debt and VICTVS cards leave with their pages", async ({ page }) => {
+  test("Cards & debt loses its debt part with the Portfolio, and the VICTVS cards go with their page", async ({ page }) => {
     await enterDemo(page);
     await page.evaluate((key) => {
       const store = JSON.parse(localStorage.getItem(key) ?? "{}");
@@ -517,67 +516,61 @@ test.describe("Optional cards", () => {
     }, DEMO_KEY);
     await page.reload();
     await expect(card(page, "net-worth")).toBeVisible({ timeout: 15_000 });
-    await expect(card(page, "debt")).toHaveCount(0);
+    // only the debt part was asked for; without it, the statements stand in
+    await expect(card(page, "cards-debt").locator("[data-cards-section=debt]")).toHaveCount(0);
+    await expect(card(page, "cards-debt").locator('[data-statement="Bonus Card"]')).toBeVisible();
     await expect(card(page, "victvs-outlook")).toHaveCount(0);
     await expect(card(page, "victvs")).toHaveCount(0);
   });
 });
 
-test.describe("Month browsers", () => {
+test.describe("Month card", () => {
   const monthKey = (offset: number) => {
     const d = new Date();
     const m = new Date(d.getFullYear(), d.getMonth() + offset, 1);
     return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`;
   };
 
-  test("are on from the start, and step a month back or ahead without leaving the dashboard", async ({ page }) => {
+  test("is on from the start, and steps a month back or ahead without leaving the dashboard", async ({ page }) => {
     await enterDemo(page);
-    for (const id of ["month-top", "month-statements"]) {
-      const c = card(page, id);
-      await expect(c).toBeVisible();
-      const step = c.locator("[data-month-step]");
-      await expect(step).toHaveAttribute("data-month-step", monthKey(0));
-      await c.getByRole("button", { name: "Next month" }).click();
-      await expect(step).toHaveAttribute("data-month-step", monthKey(1));
-      // the arrows are the card's own: Classic's whole-card link stays put
-      await expect(page).toHaveURL(/\/$/);
-      await c.getByRole("button", { name: "Previous month" }).click();
-      await c.getByRole("button", { name: "Previous month" }).click();
-      await expect(step).toHaveAttribute("data-month-step", monthKey(-1));
-      await c.getByRole("button", { name: "Back to this month" }).click();
-      await expect(step).toHaveAttribute("data-month-step", monthKey(0));
-      await expect(c.getByRole("button", { name: "Back to this month" })).toHaveCount(0);
-    }
+    const c = card(page, "month");
+    await expect(c).toBeVisible();
+    await expect(c.locator("[data-month-section=inout]")).toBeVisible();
+    await expect(c.locator("[data-month-section=statements]")).toBeVisible();
+    const step = c.locator("[data-month-step]");
+    await expect(step).toHaveAttribute("data-month-step", monthKey(0));
+    await c.getByRole("button", { name: "Next month" }).click();
+    await expect(step).toHaveAttribute("data-month-step", monthKey(1));
+    // the arrows are the card's own: Classic's whole-card link stays put
+    await expect(page).toHaveURL(/\/$/);
+    await c.getByRole("button", { name: "Previous month" }).click();
+    await c.getByRole("button", { name: "Previous month" }).click();
+    await expect(step).toHaveAttribute("data-month-step", monthKey(-1));
+    await c.getByRole("button", { name: "Back to this month" }).click();
+    await expect(step).toHaveAttribute("data-month-step", monthKey(0));
+    await expect(c.getByRole("button", { name: "Back to this month" })).toHaveCount(0);
     // nothing is written just by stepping
     expect(await storedLayout(page)).toBeNull();
   });
-});
 
-test.describe("Month in & out with the VICTVS forecast", () => {
-  test("counts the forecast as income only once it's turned on, and keeps the choice", async ({ page }) => {
+  test("counts the VICTVS forecast as income only once its option is on", async ({ page }) => {
     await enterDemo(page);
-    const c = card(page, "month-top");
-    const toggle = c.getByRole("switch", { name: "Include the VICTVS forecast as income" });
-    await expect(toggle).not.toBeChecked();
+    const c = card(page, "month");
     await expect(c.locator('[data-month-item="forecast"]')).toHaveCount(0);
-    // the demo's sessions forecast a payout in one of the next few months
-    const findForecast = async () => {
-      for (let i = 0; i < 4; i++) {
-        if ((await c.locator('[data-month-item="forecast"]').count()) > 0) return true;
-        await c.getByRole("button", { name: "Next month" }).click();
-      }
-      return false;
-    };
-    await toggle.check();
-    // the switch is the card's own: Classic's whole-card link stays put
-    await expect(page).toHaveURL(/\/$/);
-    expect(await findForecast()).toBe(true);
-    await expect(c.locator('[data-top-list="income"]')).toContainText("VICTVS");
+    // Classic's dashboard has no ⚙: the card's options are under its row in Settings
+    await page.goto("/settings?tab=dashboard");
+    await page.locator('[data-card-row="month"]').getByRole("checkbox", { name: "Include the VICTVS forecast as income" }).check();
     await expect.poll(async () => (await storedLayout(page))?.monthVictvs).toBe(true);
-    await page.reload();
-    await expect(card(page, "month-top").getByRole("switch", { name: "Include the VICTVS forecast as income" })).toBeChecked();
-    await card(page, "month-top").getByRole("switch", { name: "Include the VICTVS forecast as income" }).uncheck();
-    await expect(card(page, "month-top").locator('[data-month-item="forecast"]')).toHaveCount(0);
+    await page.goto("/");
+    await expect(c).toBeVisible({ timeout: 15_000 });
+    // the demo's sessions forecast a payout in one of the next few months
+    let found = false;
+    for (let i = 0; i < 4 && !found; i++) {
+      found = (await c.locator('[data-month-item="forecast"]').count()) > 0;
+      if (!found) await c.getByRole("button", { name: "Next month" }).click();
+    }
+    expect(found).toBe(true);
+    await expect(c.locator('[data-top-list="income"]')).toContainText("VICTVS");
   });
 });
 

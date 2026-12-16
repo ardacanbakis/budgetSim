@@ -27,7 +27,7 @@ import { BudgetsCard } from "@/components/budgetsCard";
 import { CardPaymentReminders } from "@/components/cardPaymentReminder";
 import { DataCheckNudge } from "@/components/dataCheck";
 import { GoalsCard } from "@/components/goalsCard";
-import { OPTIONAL_CARDS, OptionalCard, OptionalCardId } from "@/components/dashboardCards";
+import { FixedCostsPart, OPTIONAL_CARDS, OptionalCard, OptionalCardId } from "@/components/dashboardCards";
 import { AccountsLeftOut } from "@/components/dashboardParts";
 import { UpcomingCard, useUpcomingItems } from "@/components/dashboardUpcoming";
 import { GoldLensCard } from "@/components/goldLens";
@@ -49,6 +49,8 @@ import {
   visibleCards,
 } from "@/lib/ui/dashboardLayout";
 import { dashboardAccountRows } from "@/lib/ui/dashboardAccounts";
+import { upcomingOptions } from "@/lib/ui/cardOptions";
+import { withoutAttention } from "@/lib/ui/dashboardCards";
 import { formatSigned } from "@/lib/ui/pocket/format";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
 import { useDashboardData } from "@/lib/useDashboardData";
@@ -156,6 +158,13 @@ function DashboardPage() {
   const hide = (id: CardId) => update((l) => setCardVisible(l, id, false));
   const unhide = (id: CardId) => update((l) => setCardVisible(l, id, true));
 
+  // Upcoming leaves out what Needs attention says, while that card is on here
+  const upcomingOpts = upcomingOptions(layout);
+  const upcomingItems =
+    upcoming && attention && isCardVisible(layout, "attention", "classic", navHrefs) && upcomingOpts.skipAttention
+      ? withoutAttention(upcoming, { billIds: attention.bills.map((b) => b.tx.id), cardIds: attention.reminders.map((r) => r.account.id) })
+      : upcoming;
+
   const cardContent: Record<CardId, React.ReactNode> = {
     attention: <AttentionCard attention={attention} className="h-full" />,
     "net-worth": (
@@ -254,7 +263,16 @@ function DashboardPage() {
         <AccountsLeftOut hidden={accountRows.hiddenCount} empty={accountRows.emptyHidden} />
       </Card>
     ),
-    upcoming: upcoming ? <UpcomingCard d={derived} items={upcoming} days={layout.upcomingDays} variant="classic" className="h-full" /> : null,
+    upcoming: upcomingItems ? (
+      <UpcomingCard
+        d={derived}
+        items={upcomingItems}
+        days={layout.upcomingDays}
+        variant="classic"
+        className="h-full"
+        footer={upcomingOpts.fixedCosts ? <FixedCostsPart d={derived} /> : undefined}
+      />
+    ) : null,
     "monthly-flow": (
       <Card className="h-full">
         <CardHeader title={`${t("dashboard.monthlyFlow")} (${displayCurrency})`} />

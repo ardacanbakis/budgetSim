@@ -165,24 +165,50 @@ export const CARD_SPECS = [
   spec("gold-lens", { defaultOn: { classic: false, v2: true }, span: "sm:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 220, group: "overview" } }),
   // the optional cards (components/dashboardCards.tsx): off everywhere until
   // turned on, so no layout saved before them changes
-  spec("this-month", { defaultOn: OFF, route: "/reports", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 360, group: "month" } }),
-  spec("card-statements", { defaultOn: OFF, route: "/cards", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 300, group: "cards" } }),
   spec("trend", { defaultOn: OFF, route: "/reports", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 280, group: "overview" } }),
-  // what's owed lives in the Portfolio's Debts view, so it leaves with the Portfolio
-  spec("debt", { defaultOn: OFF, nav: "/accounts", route: "/accounts?view=debts", span: "sm:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 240, group: "cards" } }),
-  spec("commitments", { defaultOn: OFF, route: "/transactions?tab=bills", span: "sm:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 220, group: "ahead" } }),
-  spec("recent", { defaultOn: OFF, route: "/transactions", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 320, group: "activity" } }),
-  spec("changes", { defaultOn: OFF, route: "/settings?tab=history", span: "sm:col-span-2 xl:col-span-1", grid: { widths: LIST, desktop: 4, estimate: 300, group: "activity" } }),
+  // what happened lately and the last edits (it took in Recent changes)
+  spec("recent", { defaultOn: OFF, route: "/transactions", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 360, group: "activity" } }),
   spec("victvs-outlook", { defaultOn: OFF, nav: "/victvs", route: "/victvs", span: "sm:col-span-2 xl:col-span-1", grid: { widths: LIST, desktop: 4, estimate: 260, group: "ahead" } }),
-  // the month browsers: a month's biggest incomes and expenses, and its card
-  // statements, a month back or ahead at a time. Asked for, so on from the
-  // start; a layout saved before them gets them at the end of its order
-  // the whole row on Classic's grid, so its two lists sit side by side
-  spec("month-top", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-4", grid: { widths: WIDE, desktop: 8, estimate: 420, group: "month" } }),
-  spec("month-statements", { defaultOn: ON, route: "/cards", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 300, group: "cards" } }),
+  // each card's statement and limit, and what's owed in all (it took in Card
+  // statements and Debts); off, as both were
+  spec("cards-debt", { defaultOn: OFF, route: "/cards", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 380, group: "cards" } }),
+  // a month, stepped back or ahead: its biggest incomes and expenses, its card
+  // statements and its pace (it took in Month in & out, Statements by month
+  // and This month); the whole row on Classic's grid
+  spec("month", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-4", grid: { widths: WIDE, desktop: 8, estimate: 560, group: "month" } }),
 ] as const;
 
 export type CardId = (typeof CARD_SPECS)[number]["id"];
+
+/**
+ * Cards that became part of another. Layouts saved before the merge still
+ * name them; normalizeLayout reads each as the card it joined:
+ * - its place in the order is the new card's (the first place any of them had);
+ * - the new card is on if any of them was, and off only if every one of them
+ *   that showed by default was turned off (defaultOn, version 2's, which
+ *   Classic shared for all of these);
+ * - what was on becomes the new card's options (retiredOptions), so Month in
+ *   & out on and Statements by month off is a Month card with only its In &
+ *   out section;
+ * - Fixed costs doesn't carry a card's visibility at all: it became a line
+ *   Upcoming can show, so having it on turns that line on.
+ */
+interface Retired {
+  into: CardId;
+  defaultOn: boolean;
+  /** false: on, it turns an option of the card it joined on, rather than the card */
+  carriesVisibility: boolean;
+}
+
+export const RETIRED: Readonly<Record<string, Retired>> = {
+  "this-month": { into: "month", defaultOn: false, carriesVisibility: true },
+  "month-top": { into: "month", defaultOn: true, carriesVisibility: true },
+  "month-statements": { into: "month", defaultOn: true, carriesVisibility: true },
+  "card-statements": { into: "cards-debt", defaultOn: false, carriesVisibility: true },
+  debt: { into: "cards-debt", defaultOn: false, carriesVisibility: true },
+  changes: { into: "recent", defaultOn: false, carriesVisibility: true },
+  commitments: { into: "upcoming", defaultOn: false, carriesVisibility: false },
+};
 
 export const CARD_IDS: readonly CardId[] = CARD_SPECS.map((s) => s.id);
 
@@ -254,12 +280,14 @@ function normalizeProfile(saved: unknown, profile: GridProfile): ProfileLayout |
   if (!saved || typeof saved !== "object") return undefined;
   const raw = saved as Partial<DashboardProfile>;
   const order = completeOrder(knownIds(raw.order));
-  const hidden = knownIds(raw.hidden);
-  const shown = knownIds(raw.shown).filter((id) => !hidden.includes(id));
+  const { hidden, shown } = foldVisibility(raw.hidden, raw.shown);
   const sizes: Record<string, CardSize> = {};
   if (raw.sizes && typeof raw.sizes === "object") {
-    for (const [id, size] of Object.entries(raw.sizes)) {
-      if (!isCardId(id) || !size || typeof size !== "object") continue;
+    // a card's own size first, then one a card it absorbed had
+    const entries = Object.entries(raw.sizes).sort(([a], [b]) => Number(a in RETIRED) - Number(b in RETIRED));
+    for (const [savedId, size] of entries) {
+      const id = RETIRED[savedId]?.into ?? savedId;
+      if (!isCardId(id) || sizes[id] || !size || typeof size !== "object") continue;
       const fallback = defaultSize(id, profile);
       // a width saved for a wide screen, or one a newer build allows, lands on the nearest this card takes here
       const w = typeof size.w === "number" && Number.isFinite(size.w) ? snapWidth(size.w, widthsFor(id, profile)) : fallback.w;
@@ -289,12 +317,80 @@ function completeOrder(saved: CardId[]): CardId[] {
   return [...missing.filter((id) => cardSpec(id).lead), ...saved, ...missing.filter((id) => !cardSpec(id).lead)];
 }
 
-/** Known card ids from a stored list, each once, in the order given. */
+/** Known card ids from a stored list, each once, in the order given; a retired card reads as the one it joined. */
 function knownIds(list: unknown): CardId[] {
   if (!Array.isArray(list)) return [];
   const ids = new Set<CardId>();
-  for (const value of list) if (typeof value === "string" && isCardId(value)) ids.add(value);
+  for (const value of list) {
+    if (typeof value !== "string") continue;
+    const id = RETIRED[value]?.into ?? value;
+    if (isCardId(id)) ids.add(id);
+  }
   return [...ids];
+}
+
+const strings = (list: unknown): string[] => (Array.isArray(list) ? list.filter((v): v is string => typeof v === "string") : []);
+
+/**
+ * A saved hidden and shown, with retired cards read as the cards they joined
+ * (see RETIRED). A card named itself keeps that choice: it was made since
+ * the merge.
+ */
+function foldVisibility(rawHidden: unknown, rawShown: unknown): { hidden: CardId[]; shown: CardId[] } {
+  const hiddenRaw = strings(rawHidden);
+  const shownRaw = strings(rawShown);
+  const own = (list: string[]) => list.filter((id): id is CardId => isCardId(id));
+  const hidden = new Set(own(hiddenRaw));
+  const shown = new Set(own(shownRaw).filter((id) => !hidden.has(id)));
+  const targets = new Set(Object.values(RETIRED).filter((r) => r.carriesVisibility).map((r) => r.into));
+  for (const target of targets) {
+    if (hidden.has(target) || shown.has(target)) continue;
+    const sources = Object.keys(RETIRED).filter((id) => RETIRED[id].into === target && RETIRED[id].carriesVisibility);
+    if (!sources.some((id) => hiddenRaw.includes(id) || shownRaw.includes(id))) continue;
+    if (sources.some((id) => shownRaw.includes(id))) {
+      shown.add(target);
+      continue;
+    }
+    const onByDefault = sources.filter((id) => RETIRED[id].defaultOn);
+    const off = onByDefault.length > 0 ? onByDefault.every((id) => hiddenRaw.includes(id)) : sources.some((id) => hiddenRaw.includes(id));
+    if (off) hidden.add(target);
+  }
+  return { hidden: [...hidden], shown: [...shown] };
+}
+
+/**
+ * The options a merged card takes from the retired cards a saved layout
+ * still names (lib/ui/cardOptions.ts reads them): which of its sections
+ * were on, and Fixed costs as Upcoming's line. Nothing for a layout that
+ * names none, nor for a card that already has options of its own.
+ */
+function retiredOptions(rawHidden: unknown, rawShown: unknown, saved: Record<string, unknown>): Record<string, Record<string, unknown>> {
+  const hidden = strings(rawHidden);
+  const shown = strings(rawShown);
+  const named = (id: string) => hidden.includes(id) || shown.includes(id);
+  const on = (id: string, defaultOn: boolean) => shown.includes(id) || (!hidden.includes(id) && defaultOn);
+  const out: Record<string, Record<string, unknown>> = {};
+  const sections = (target: string, parts: Array<[string, string, boolean]>) => {
+    // only a layout naming a card that was retired; one naming the card itself is from since the merge
+    if (saved[target] || !parts.some(([id]) => id in RETIRED && named(id))) return;
+    const picked = parts.filter(([id, , defaultOn]) => on(id, defaultOn)).map(([, section]) => section);
+    if (picked.length > 0) out[target] = { sections: picked };
+  };
+  sections("month", [
+    ["month-top", "inout", true],
+    ["month-statements", "statements", true],
+    ["this-month", "pace", false],
+  ]);
+  sections("cards-debt", [
+    ["card-statements", "statements", false],
+    ["debt", "debt", false],
+  ]);
+  sections("recent", [
+    ["recent", "money", false],
+    ["changes", "edits", false],
+  ]);
+  if (!saved.upcoming && shown.includes("commitments")) out.upcoming = { fixedCosts: true };
+  return out;
 }
 
 function normalizeAccounts(saved: unknown, accountIds?: Iterable<string>): DashboardAccounts {
@@ -317,11 +413,20 @@ function normalizeAccounts(saved: unknown, accountIds?: Iterable<string>): Dashb
   };
 }
 
+/**
+ * The cards' options: each card reads its own entry (lib/ui/cardOptions.ts),
+ * so only the shape is checked here, and the options merged cards take from
+ * the retired ones a saved layout still names are added.
+ */
+function normalizeCardOptions(raw: Partial<DashboardLayout>): Record<string, Record<string, unknown>> {
+  const saved = raw.cardOptions && typeof raw.cardOptions === "object" && !Array.isArray(raw.cardOptions) ? raw.cardOptions : {};
+  return { ...retiredOptions(raw.hidden, raw.shown, saved), ...saved };
+}
+
 export function normalizeLayout(saved: DashboardLayout | null | undefined, accountIds?: Iterable<string>): NormalizedLayout {
   const raw: Partial<DashboardLayout> = saved && typeof saved === "object" ? saved : {};
   const order = completeOrder(knownIds(raw.order));
-  const hidden = knownIds(raw.hidden);
-  const shown = knownIds(raw.shown).filter((id) => !hidden.includes(id));
+  const { hidden, shown } = foldVisibility(raw.hidden, raw.shown);
   const upcomingDays = UPCOMING_DAYS.find((d) => d === raw.upcomingDays) ?? DEFAULT_UPCOMING_DAYS;
   const monthVictvs = raw.monthVictvs === true;
   const monthBorrowed = raw.monthBorrowed === true;
@@ -335,8 +440,7 @@ export function normalizeLayout(saved: DashboardLayout | null | undefined, accou
     monthVictvs,
     monthBorrowed,
     profiles: normalizeProfiles(raw.profiles),
-    // each card reads its own entry (lib/ui/cardOptions.ts); only the shape is checked here
-    cardOptions: raw.cardOptions && typeof raw.cardOptions === "object" && !Array.isArray(raw.cardOptions) ? raw.cardOptions : {},
+    cardOptions: normalizeCardOptions(raw),
   };
 }
 

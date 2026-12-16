@@ -5,6 +5,7 @@ import { Currency } from "@/lib/domain/currencies";
 import { convert, UsdPerMap } from "@/lib/domain/fx";
 import { addDays } from "@/lib/domain/recurrence";
 import { dashboardAccountRows } from "../dashboardAccounts";
+import { CardPartId } from "../dashboardCards";
 import { CardId } from "../dashboardLayout";
 import { ComingUpItem } from "./attention";
 import { isTransferLanding } from "./dayGroups";
@@ -85,7 +86,7 @@ export const SECTION_CARD = {
   victvsOutlook: "victvs-outlook",
   monthTop: "month-top",
   monthStatements: "month-statements",
-} as const satisfies Partial<Record<SectionId, CardId>>;
+} as const satisfies Partial<Record<SectionId, CardId | CardPartId>>;
 
 /** The device key Home's order and hidden sections live under. */
 export const HOME_SECTIONS_KEY = POCKET_KEYS.home;
