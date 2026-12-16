@@ -4,16 +4,16 @@ import { useAccounts, useCardEstimates, useRates, useTransactions, useVictvsSess
 import { Account, Transaction } from "@/lib/data/types";
 import { computeBalances, computeNetWorth } from "@/lib/domain/balances";
 import { safeToSpend } from "@/lib/domain/budgets";
-import { CardBook, CardPaymentReminder, cardPaymentReminders, isIncome, isSpending, totalOwed } from "@/lib/domain/cards";
+import { CardBook, CardPaymentReminder, cardPaymentReminders, totalOwed } from "@/lib/domain/cards";
 import { buildPlanningBook } from "@/lib/domain/cardSpend";
 import { useCardSpendSettings } from "@/lib/useCardSpend";
 import { Currency } from "@/lib/domain/currencies";
-import { convert, UsdPerMap } from "@/lib/domain/fx";
+import { UsdPerMap } from "@/lib/domain/fx";
 import { findDueCardPayments } from "@/lib/domain/purchases";
 import { BillReminder, billReminders } from "@/lib/domain/reminders";
 import { goldRatiosOf } from "@/lib/domain/gold";
-import { addMonthsClamped, todayISO } from "@/lib/domain/recurrence";
-import { monthStatements } from "@/lib/ui/dashboardCards";
+import { todayISO } from "@/lib/domain/recurrence";
+import { ledgerMonths, monthCardLines, monthFlows, stepMonth } from "@/lib/ui/monthly";
 import { unpaidSplit } from "@/lib/ui/pocket/victvsRanges";
 import { REPORT_LEGACY_KEY, useLocalToggle } from "@/lib/prefs";
 
@@ -26,7 +26,7 @@ export interface DashboardData {
   /**
    * this month's card statements, display currency: what the cards bill you
    * now, where cardsOwed is the whole tail. Paid is what's already gone,
-   * toPay what's still to go (lib/ui/dashboardCards.ts monthStatements).
+   * toPay what's still to go (lib/ui/monthly.ts monthCardLines).
    */
   cardsThisMonth: { all: number; paid: number; toPay: number };
   book: CardBook;
@@ -36,6 +36,7 @@ export interface DashboardData {
   /** loan installments and bills due tomorrow, today, or past due and not marked paid (billReminders) */
   bills: BillReminder[];
   safe: ReturnType<typeof safeToSpend>;
+  /** the last six months' done income and spending, this one included (lib/ui/monthly.ts monthFlows) */
   flow: Array<{ month: string; income: number; expense: number }>;
   /** VICTVS sessions held and not yet paid, USD */
   unpaidVictvs: number;
@@ -90,16 +91,24 @@ export function useDashboardData(displayCurrency: Currency): DashboardData | nul
   const cardsOwed = totalOwed(book, accounts.data, today, rates.data.usdPer, displayCurrency);
   const netWorth = { ...rawNetWorth, total: rawNetWorth.total - cardsOwed };
 
-  // the month's statements, for the tile that asks what the cards bill now
-  // rather than what they're owed in all
-  const cardsThisMonth = monthStatements({
+  // the last six months, this one included, from the one month engine
+  // (lib/ui/monthly.ts), so the chart, the pace and this month's statements
+  // read exactly what Reports → Monthly says about the same months
+  const thisMonth = today.slice(0, 7);
+  const months = ledgerMonths({
+    transactions: transactions.data,
     accounts: accounts.data,
     book,
-    today,
-    month: today.slice(0, 7),
     usdPer: rates.data.usdPer,
     display: displayCurrency,
-  }).totals;
+    today,
+    from: stepMonth(thisMonth, -5),
+    to: thisMonth,
+    legacy: includeLegacy,
+  });
+  // what the cards bill this month, where cardsOwed is the whole tail
+  const accountsById = new Map(accounts.data.map((a) => [a.id, a] as const));
+  const cardsThisMonth = monthCardLines(months[months.length - 1], accountsById, displayCurrency).totals;
 
   const duePayments = findDueCardPayments(accounts.data, book, today);
   const paymentReminders = cardPaymentReminders(accounts.data, book, today);
@@ -113,34 +122,8 @@ export function useDashboardData(displayCurrency: Currency): DashboardData | nul
     today,
   });
 
-  // last 6 completed months of income/expense in display currency: transfers
-  // excluded, a card counted when it's paid (lib/domain/cards.ts)
-  const byMonth = new Map<string, { income: number; expense: number }>();
-  for (let i = 5; i >= 0; i--) {
-    byMonth.set(addMonthsClamped(today, -i).slice(0, 7), { income: 0, expense: 0 });
-  }
-  const currencyOf = new Map(accounts.data.map((a) => [a.id, a.currency] as const));
-  for (const tx of transactions.data) {
-    // legacy rows stay out of balances but are real money in and out on their
-    // own dates, so the monthly figures count them unless Reports turns it off
-    if (tx.status !== "completed" || (tx.legacy && !includeLegacy)) continue;
-    const income = isIncome(tx, book);
-    if (!income && !isSpending(tx, book)) continue;
-    const bucket = byMonth.get(tx.dueDate.slice(0, 7));
-    const currency = currencyOf.get(tx.accountId);
-    if (!bucket || !currency) continue;
-    // historical figures use the snapshot captured at completion, so they never drift
-    const usdPer = tx.fxSnapshot?.usdPer ?? rates.data.usdPer;
-    const converted = convert(tx.amount, currency, displayCurrency, usdPer);
-    if (converted == null) continue;
-    if (income) bucket.income += converted;
-    else bucket.expense += converted;
-  }
-  const flow = [...byMonth.entries()].map(([month, v]) => ({
-    month,
-    income: Math.round(v.income * 100) / 100,
-    expense: Math.round(v.expense * 100) / 100,
-  }));
+  // income against spending, month by month, what's done (a card counts when it's paid)
+  const flow = monthFlows(months);
 
   return {
     balances,

@@ -8,6 +8,9 @@ import {
   attentionOptions,
   CARDS_DEBT_SECTIONS,
   cardsDebtOptions,
+  FLOW_MONTHS,
+  monthlyFlowOptions,
+  setMonthlyFlowOptions,
   MONTH_ROWS,
   MONTH_SECTIONS,
   monthOptions,
@@ -65,6 +68,7 @@ const OPTION_CARDS: ReadonlySet<CardId> = new Set<CardId>([
   "cards-debt",
   "recent",
   "victvs-outlook",
+  "monthly-flow",
   "accounts",
 ]);
 
@@ -248,6 +252,24 @@ export function CardOptions({
               onChange={(d) => update((l) => setRecentDays(l, d))}
             />
           ) : null}
+        </OptionGroup>
+      );
+    }
+    case "monthly-flow": {
+      const options = monthlyFlowOptions(layout);
+      return (
+        <OptionGroup title={t("dashboard.opt_flowMonths")}>
+          <Chips
+            label={t("dashboard.opt_flowMonths")}
+            value={options.months}
+            options={FLOW_MONTHS.map((n) => ({ value: n, label: t("dashboard.monthsN", { count: n }) }))}
+            onChange={(n) => update((l) => setMonthlyFlowOptions(l, { months: n }))}
+          />
+          <Check
+            label={t("dashboard.opt_flowPlanned")}
+            checked={options.planned}
+            onChange={(on) => update((l) => setMonthlyFlowOptions(l, { planned: on }))}
+          />
         </OptionGroup>
       );
     }

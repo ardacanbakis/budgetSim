@@ -18,10 +18,10 @@ test.beforeEach(async ({ page }) => {
  */
 
 const DESK = ["loans", "reports", "networth", "savings"] as const;
-/** where each desk page lives: Evim sistemi is a tab of Plan; Cash flow and Net worth are reports */
+/** where each desk page lives: Evim sistemi is a tab of Plan; Spending and Net worth are reports */
 const PATH: Record<(typeof DESK)[number], string> = {
   loans: "/planner?tab=loan",
-  reports: "/reports?tab=cashflow",
+  reports: "/reports?tab=spending",
   networth: "/reports?tab=networth",
   savings: "/planner?tab=evim",
 };
@@ -130,7 +130,7 @@ test.describe("Pocket desk pages", () => {
     await expectSheetWithPinnedButtons(page, /Track this loan/, /^Confirm$/, "loans-track-sheet");
   });
 
-  test("Reports: legend fits, chips in one row, month by month is a real table, no Print", async ({ page }) => {
+  test("Reports: legend fits, chips in one row, Monthly's table fits, no Print", async ({ page }) => {
     await enterPocket(page);
     await open(page, "reports");
 
@@ -156,17 +156,14 @@ test.describe("Pocket desk pages", () => {
       expect(row.y + row.height).toBeLessThanOrEqual(card.y + card.height + 0.5);
     }
 
-    // month by month: a 4-column table, a month to a line
-    await open(page, "reports");
-    const monthly = page.locator("main table", { has: page.locator("th", { hasText: "Expenses" }) });
+    // month by month: Monthly's table (it took in Cash flow's), a month to a line
+    await page.goto("/reports");
+    const monthly = page.locator("main table[data-monthly-table]");
+    await expect(monthly).toBeVisible({ timeout: 15_000 });
     expect(await monthly.evaluate((node) => getComputedStyle(node).display)).toBe("table");
-    for (const head of ["Month", "Income", "Expenses", "Net"]) await expect(monthly.locator("thead").getByText(head, { exact: true })).toBeVisible();
     const row = monthly.locator("tbody tr").first();
-    const rowTops = await row.locator("td").evaluateAll((tds) => tds.map((td) => Math.round(td.getBoundingClientRect().top)));
-    expect(rowTops).toHaveLength(4);
+    const rowTops = await row.locator("td:visible").evaluateAll((tds) => tds.map((td) => Math.round(td.getBoundingClientRect().top)));
     expect(new Set(rowTops).size).toBe(1);
-    const labels = await row.locator("td").first().evaluate((td) => getComputedStyle(td, "::before").display);
-    expect(labels).toBe("none");
     // the table fits the card without a sideways scroll
     expect(await monthly.locator("xpath=..").evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 
@@ -281,7 +278,7 @@ test.describe("Pocket desk pages", () => {
         { part: "results", find: (p) => p.locator("main .pocket-cols-2") },
         { part: "schedule", find: (p) => p.locator("main .pocket-unscroll") },
       ],
-      reports: [{ part: "monthly", find: (p) => p.locator("main table", { has: p.locator("th", { hasText: "Expenses" }) }) }],
+      reports: [{ part: "chips", find: (p) => p.locator("main .pocket-scroll-x") }],
       networth: [{ part: "allocation", find: (p) => p.locator("main .pocket-auto-h") }],
       savings: [{ part: "schedule", find: (p) => p.locator("main table", { has: p.locator("td[data-label='Cash out']") }) }],
     };
@@ -326,9 +323,6 @@ test("Pocket off: the desk markers change nothing", async ({ page }) => {
 
   await open(page, "reports");
   await expect(page.getByRole("button", { name: /Print monthly report/ })).toBeVisible();
-  const monthly = page.locator("main table", { has: page.locator("th", { hasText: "Expenses" }) });
-  // still the stacked cards Classic shows on a phone
-  expect(await monthly.evaluate((node) => getComputedStyle(node).display)).toBe("block");
 
   // with Pocket off, Plan's forecast is the canvas on any screen
   await page.goto("/planner");

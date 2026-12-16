@@ -17,6 +17,8 @@ import { NormalizedLayout } from "./dashboardLayout";
  *   out what Needs attention already lists.
  * - Recent (recentOptions): money that moved, edits, or both, and how many days back.
  * - VICTVS outlook (victvsOutlookOptions): how many months ahead.
+ * - Monthly cashflow (monthlyFlowOptions): six months or twelve, and what's
+ *   done or with what's planned.
  *
  * A layout saved before the merges has the sections its old cards stood
  * for written in by normalizeLayout (lib/ui/dashboardLayout.ts RETIRED).
@@ -191,4 +193,25 @@ export function victvsOutlookMonths(layout: NormalizedLayout): OutlookMonths {
 
 export function setVictvsOutlookMonths(layout: NormalizedLayout, months: OutlookMonths): NormalizedLayout {
   return setEntry(layout, "victvs-outlook", { months });
+}
+
+// Monthly cashflow
+
+/** How many months the chart runs back, this one included. */
+export const FLOW_MONTHS = [6, 12] as const;
+export type FlowMonths = (typeof FLOW_MONTHS)[number];
+
+export interface MonthlyFlowOptions {
+  months: FlowMonths;
+  /** with what's planned: the rest of this month, and anything overdue; else what's done */
+  planned: boolean;
+}
+
+export function monthlyFlowOptions(layout: NormalizedLayout): MonthlyFlowOptions {
+  const raw = entry(layout, "monthly-flow");
+  return { months: oneOf(raw.months, FLOW_MONTHS, 6), planned: raw.planned === true };
+}
+
+export function setMonthlyFlowOptions(layout: NormalizedLayout, patch: Partial<MonthlyFlowOptions>): NormalizedLayout {
+  return setEntry(layout, "monthly-flow", patch);
 }

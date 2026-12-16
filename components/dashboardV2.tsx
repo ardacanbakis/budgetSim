@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { ReactNode, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AttentionCard, useAttention } from "@/components/attention";
 import { PendingConversions } from "@/components/convertedIncome";
 import { AvgSpendCard } from "@/components/avgSpendCard";
@@ -15,6 +14,7 @@ import { AccountsLeftOut } from "@/components/dashboardParts";
 import { UpcomingCard, useUpcomingItems } from "@/components/dashboardUpcoming";
 import { GoalsCard } from "@/components/goalsCard";
 import { GoldLensCard } from "@/components/goldLens";
+import { MonthlyFlowCard } from "@/components/monthlyFlowCard";
 import { HoldingsSummary } from "@/components/goldHoldings";
 import { Button, Card, CardHeader, EmptyState, Figure, Spinner } from "@/components/ui";
 import { useApp } from "@/lib/data/provider";
@@ -31,12 +31,6 @@ import { isMixedGold } from "@/lib/ui/pocket/portfolioSections";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
 import { useDashboardProfile } from "@/lib/ui/useDashboardProfile";
 
-const tooltipStyle = {
-  backgroundColor: "var(--viz-tooltip-bg)",
-  border: "1px solid var(--viz-grid)",
-  borderRadius: 8,
-  fontSize: 12,
-};
 
 /**
  * The version-2 dashboard: one hero figure, then the ledger, then what's
@@ -204,25 +198,6 @@ export function DashboardV2() {
     </Card>
   );
 
-  const flowCard = (
-    <Card className="h-full">
-      <CardHeader title={t("dashboard.monthlyFlow")} />
-      <div className="h-64 p-[var(--ui-card-pad-x)]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={d.flow}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--viz-grid)" vertical={false} />
-            <XAxis dataKey="month" stroke="var(--viz-axis)" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="var(--viz-axis)" fontSize={11} tickLine={false} axisLine={false} width={64} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => money(Number(v))} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="income" name={t("dashboard.income")} fill="var(--viz-series-2)" radius={[3, 3, 0, 0]} />
-            <Bar dataKey="expense" name={t("dashboard.expense")} fill="var(--viz-series-3)" radius={[3, 3, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </Card>
-  );
-
   // Needs attention can leave while there's nothing to do; with it off, the
   // reminders come back as banners above the grid
   const attentionShown = gridCards(p, navHrefs).includes("attention");
@@ -248,7 +223,7 @@ export function DashboardV2() {
         footer={upcomingOpts.fixedCosts ? <FixedCostsPart d={d} /> : undefined}
       />
     ) : null,
-    "monthly-flow": flowCard,
+    "monthly-flow": <MonthlyFlowCard d={d} variant="v2" className="h-full" />,
     "gold-lens": <GoldLensCard className="h-full" />,
     budgets: <BudgetsCard className="h-full" />,
     goals: <GoalsCard className="h-full" />,

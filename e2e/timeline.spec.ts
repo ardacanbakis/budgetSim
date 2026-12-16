@@ -90,7 +90,6 @@ test.describe("Timeline report", () => {
     await expect(page.getByRole("tablist", { name: "Report" }).getByRole("tab")).toHaveText([
       "Monthly",
       "Timeline",
-      "Cash flow",
       "Spending",
       "Net worth",
       "Assets",
@@ -103,9 +102,9 @@ test.describe("Timeline report", () => {
     await expect(today(page)).toBeVisible();
 
     // the other reports switch in place, kept in the URL
-    await tab(page, /^Cash flow$/).click();
-    await expect(page).toHaveURL(/\/reports\?tab=cashflow$/);
-    await expect(page.getByText("Month by month", { exact: false })).toBeVisible();
+    await tab(page, /^Spending$/).click();
+    await expect(page).toHaveURL(/\/reports\?tab=spending$/);
+    await expect(page.getByText(/^Category trends/)).toBeVisible();
     await expect(today(page)).toHaveCount(0);
     await timelineTab(page).click();
     await expect(page).toHaveURL(/\/reports\?tab=timeline$/);

@@ -8,6 +8,7 @@ import { PendingConversions } from "@/components/convertedIncome";
 import { CardPaymentModal } from "@/components/cardPaymentModal";
 import { AttentionCard, useAttention } from "@/components/attention";
 import { AvgSpendCard } from "@/components/avgSpendCard";
+import { useFlowMonths } from "@/components/monthlyFlowCard";
 import { OptionalCard } from "@/components/dashboardCards";
 import { GoalsCard } from "@/components/goalsCard";
 import { GoldLensCard } from "@/components/goldLens";
@@ -104,6 +105,8 @@ export function PocketHome() {
   const budgets = useBudgets();
   const settings = useUserSettings();
   const derived = useDashboardData(displayCurrency);
+  // the cashflow chart's months, as its options ask
+  const flowMonths = useFlowMonths(derived);
   const lookup = useTxLookup();
   const txSheet = usePocketTxSheet();
 
@@ -244,7 +247,7 @@ export function PocketHome() {
           </>
         );
       case "monthly-flow":
-        return derived ? <FlowChart flow={derived.flow} /> : null;
+        return flowMonths ? <FlowChart flow={flowMonths.flow} /> : null;
       case "goals":
         return <GoalsCard />;
       case "gold-lens":

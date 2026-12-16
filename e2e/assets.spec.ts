@@ -39,7 +39,6 @@ test.describe("Assets report", () => {
     await expect(page.getByRole("tablist", { name: "Report" }).getByRole("tab")).toHaveText([
       "Monthly",
       "Timeline",
-      "Cash flow",
       "Spending",
       "Net worth",
       "Assets",

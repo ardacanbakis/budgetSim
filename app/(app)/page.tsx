@@ -19,7 +19,6 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { SortableContext, SortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AttentionCard, useAttention } from "@/components/attention";
 import { PendingConversions } from "@/components/convertedIncome";
 import { AvgSpendCard } from "@/components/avgSpendCard";
@@ -31,7 +30,8 @@ import { FixedCostsPart, OPTIONAL_CARDS, OptionalCard, OptionalCardId } from "@/
 import { AccountsLeftOut } from "@/components/dashboardParts";
 import { UpcomingCard, useUpcomingItems } from "@/components/dashboardUpcoming";
 import { GoldLensCard } from "@/components/goldLens";
-import { Button, Card, CardHeader, Spinner } from "@/components/ui";
+import { MonthlyFlowCard } from "@/components/monthlyFlowCard";
+import { Button, Card, Spinner } from "@/components/ui";
 import { useApp } from "@/lib/data/provider";
 import { useAccounts, useRates, useTransactions } from "@/lib/data/queries";
 import { DashboardV2 } from "@/components/dashboardV2";
@@ -78,12 +78,6 @@ const underPointer: CollisionDetection = (args) => {
   return closestCenter({ ...args, collisionRect: { top: p.y, left: p.x, bottom: p.y, right: p.x, width: 0, height: 0 } });
 };
 
-const tooltipStyle = {
-  backgroundColor: "var(--viz-tooltip-bg)",
-  border: "1px solid var(--viz-grid)",
-  borderRadius: 8,
-  fontSize: 12,
-};
 
 function DashboardPage() {
   const { t, locale } = useI18n();
@@ -273,34 +267,7 @@ function DashboardPage() {
         footer={upcomingOpts.fixedCosts ? <FixedCostsPart d={derived} /> : undefined}
       />
     ) : null,
-    "monthly-flow": (
-      <Card className="h-full">
-        <CardHeader title={`${t("dashboard.monthlyFlow")} (${displayCurrency})`} />
-        <div className="h-64 p-3">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={derived.flow} margin={{ top: 8, right: 12, bottom: 0, left: 8 }} barGap={2}>
-              <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
-              <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
-              <YAxis
-                tick={{ fontSize: 11, fill: "var(--viz-muted)" }}
-                tickLine={false}
-                axisLine={false}
-                width={70}
-                tickFormatter={(v: number) => Intl.NumberFormat(locale, { notation: "compact" }).format(v)}
-              />
-              <Tooltip
-                contentStyle={tooltipStyle}
-                formatter={(v) => formatAmount(Number(v), displayCurrency, locale)}
-                cursor={{ fill: "var(--viz-grid)", opacity: 0.4 }}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="income" name={t("dashboard.income")} fill="var(--viz-series-1)" radius={[4, 4, 0, 0]} maxBarSize={18} />
-              <Bar dataKey="expense" name={t("dashboard.expense")} fill="var(--viz-series-2)" radius={[4, 4, 0, 0]} maxBarSize={18} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
-    ),
+    "monthly-flow": <MonthlyFlowCard d={derived} variant="classic" className="h-full" />,
     budgets: <BudgetsCard className="h-full" />,
     goals: <GoalsCard className="h-full" />,
     "avg-spend": <AvgSpendCard className="h-full" />,

@@ -1041,7 +1041,8 @@ test("part3: phone bar shows five targets and a More sheet", async ({ page }) =>
 test("part3: wide tables stack into cards on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await enterDemo(page);
-  await page.goto("/reports?tab=cashflow");
+  // the assets report's table: wide on a desk, cards on a phone
+  await page.goto("/reports?tab=assets");
   await page.waitForTimeout(800);
 
   const monthly = page.locator("table.stack-sm").last();

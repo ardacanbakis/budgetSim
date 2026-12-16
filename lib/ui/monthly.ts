@@ -1,9 +1,9 @@
 import { Account, Transaction } from "@/lib/data/types";
-import { CardBook, chargeAmount } from "@/lib/domain/cards";
+import { CardBook, chargeAmount, isDebtPrincipal } from "@/lib/domain/cards";
 import { Currency } from "@/lib/domain/currencies";
 import { convert, UsdPerMap } from "@/lib/domain/fx";
 import { addMonthsClamped } from "@/lib/domain/recurrence";
-import { AccountSeries, balanceAt, TimelineEvent } from "@/lib/domain/timeline";
+import { AccountSeries, balanceAt, ledgerEvents, statementEvents, TimelineEvent } from "@/lib/domain/timeline";
 
 /**
  * The Monthly report (Reports' first tab): every month's income and expenses
@@ -38,6 +38,22 @@ import { AccountSeries, balanceAt, TimelineEvent } from "@/lib/domain/timeline";
  * - monthRange(today, past, ahead): the months the report shows, `past`
  *   before this one and `ahead` after it.
  * - stepMonth(month, by): a month (yyyy-mm) moved by `by` months.
+ *
+ * The one way a month is worked out, everywhere a month is shown: this
+ * report, the dashboards' cashflow chart and the Month card, the pace
+ * against a usual month, and Reports → Spending all read it, so the same
+ * month never shows two figures.
+ * - ledgerMonths(…): monthlyReport over the ledger and the cards'
+ *   statements alone, for a screen that has no Timeline to hand: the same
+ *   months the Timeline's events give, less expected VICTVS (which a month
+ *   counts only when asked) and the milestones (which aren't money).
+ * - monthFlows(months, planned): a chart's points: what's done, or with
+ *   what's still to come and overdue too.
+ * - monthLines(month, …): a month's income and expense lines, as the Month
+ *   card lists them, and their done and still-to-come totals; with
+ *   borrowedLines, money borrowed that month as income when asked.
+ * - monthCardLines(month, …): each card's statement for the month, paid,
+ *   planned or expected, and what they come to.
  */
 
 export type MonthlyStatus = "done" | "planned" | "overdue" | "expected";
@@ -377,4 +393,200 @@ export function monthlyTotals(months: readonly MonthlyMonth[]): { sum: MonthlyTo
       count: months.length,
     },
   };
+}
+
+/* ---------------------------------------------------- the one month engine */
+
+/** A month's income and expenses, as a chart draws them. */
+export interface FlowMonth {
+  month: string;
+  income: number;
+  expense: number;
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * monthlyReport over what the ledger and the cards' statements say, from
+ * `from` to `to`. Everything the Timeline would put in those months but the
+ * VICTVS forecast's expected payouts (listed apart unless counted) and the
+ * milestones (no money), so a month here is the month on Reports → Monthly.
+ */
+export function ledgerMonths(params: {
+  transactions: readonly Transaction[];
+  accounts: readonly Account[];
+  book: CardBook;
+  usdPer: UsdPerMap | null | undefined;
+  display: Currency;
+  today: string;
+  from: string;
+  to: string;
+  legacy?: boolean;
+}): MonthlyMonth[] {
+  const { transactions, accounts, book, usdPer, display, today, from, to } = params;
+  const accountsById = new Map(accounts.map((a) => [a.id, a] as const));
+  const events = [...ledgerEvents(transactions, book, accountsById, today), ...statementEvents(book, accounts, today, to, usdPer)];
+  return monthlyReport(events, { book, accountsById, usdPer, display, today, from, to, legacy: params.legacy });
+}
+
+/** A chart's points: each month's done income and expenses, or with `planned` everything in it, overdue and still to come included. */
+export function monthFlows(months: readonly MonthlyMonth[], planned = false): FlowMonth[] {
+  return months.map((m) => ({
+    month: m.month,
+    income: cents(planned ? m.income : m.done.income),
+    expense: cents(planned ? m.expense : m.done.expense),
+  }));
+}
+
+/** One line of a month, as the Month card lists it. */
+export interface MonthLine {
+  key: string;
+  date: string;
+  label: string;
+  direction: "income" | "expense";
+  /** in its own currency */
+  amount: number;
+  currency: Currency | null;
+  /** in the display currency */
+  value: number;
+  /**
+   * done: completed · planned: still to come, or overdue · expected: a card
+   * statement no payment says anything about yet · forecast: the VICTVS
+   * forecast's payout, counted as income only when asked
+   */
+  status: "done" | "planned" | "expected" | "forecast";
+  /** money borrowed, in the income only because it was asked for */
+  borrowed?: true;
+}
+
+export interface MonthLines {
+  income: MonthLine[];
+  expense: MonthLine[];
+  /** display currency */
+  totals: { incomeDone: number; incomeAhead: number; expenseDone: number; expenseAhead: number };
+}
+
+function lineOf(item: MonthlyItem, direction: MonthLine["direction"], accountsById: ReadonlyMap<string, Account>, victvsLabel: string): MonthLine {
+  const e = item.event;
+  const account = item.accountId ? accountsById.get(item.accountId) : undefined;
+  const label = item.description ?? (e.kind === "expected" ? victvsLabel : (account?.name ?? "—"));
+  const status: MonthLine["status"] =
+    item.status === "done" ? "done" : e.kind === "expected" ? "forecast" : e.kind === "statement" ? "expected" : "planned";
+  return { key: item.key, date: item.date, label, direction, amount: item.native, currency: item.currency, value: item.amount, status };
+}
+
+/**
+ * A month's lines: its income, and its spending and card payments (or the
+ * statement a card expects) as expenses, each by date; and what's done and
+ * still to come of each side, which are the month's own figures. `borrowed`
+ * (borrowedLines) adds money borrowed as income, which the month itself never counts.
+ */
+export function monthLines(
+  month: MonthlyMonth,
+  ctx: { accountsById: ReadonlyMap<string, Account>; victvsLabel: string; borrowed?: readonly MonthLine[] }
+): MonthLines {
+  const income = month.incomeGroups.flatMap((g) => g.items.map((i) => lineOf(i, "income", ctx.accountsById, ctx.victvsLabel)));
+  const expense = [
+    ...month.spendingGroups.flatMap((g) => g.items),
+    ...month.cardGroups.flatMap((c) => c.items),
+  ].map((i) => lineOf(i, "expense", ctx.accountsById, ctx.victvsLabel));
+  const totals = { incomeDone: month.done.income, incomeAhead: month.toCome.income, expenseDone: month.done.expense, expenseAhead: month.toCome.expense };
+  for (const line of ctx.borrowed ?? []) {
+    income.push(line);
+    if (line.status === "done") totals.incomeDone += line.value;
+    else totals.incomeAhead += line.value;
+  }
+  const byDate = (a: MonthLine, b: MonthLine) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label);
+  income.sort(byDate);
+  expense.sort(byDate);
+  for (const k of Object.keys(totals) as (keyof MonthLines["totals"])[]) totals[k] = cents(totals[k]);
+  return { income, expense, totals };
+}
+
+/**
+ * Money borrowed in a month (lib/domain/cards.ts isDebtPrincipal: drawn on a
+ * loan or a cash advance, or coming back on something lent), as income
+ * lines. A month never counts it, since borrowing isn't earning and the
+ * repayment is an expense later; the Month card adds it when asked, because a
+ * month paid for out of a loan reads as a hole without it.
+ */
+export function borrowedLines(params: {
+  transactions: readonly Transaction[];
+  accounts: readonly Account[];
+  book: CardBook;
+  month: string;
+  usdPer: UsdPerMap | null | undefined;
+  display: Currency;
+  legacy?: boolean;
+}): MonthLine[] {
+  const { transactions, book, month, usdPer, display } = params;
+  const byId = new Map(params.accounts.map((a) => [a.id, a] as const));
+  const out: MonthLine[] = [];
+  for (const t of transactions) {
+    if (t.dueDate.slice(0, 7) !== month || (t.legacy && params.legacy === false)) continue;
+    if (t.direction !== "income" || book.roleOf(t) !== "regular" || !isDebtPrincipal(t)) continue;
+    const account = byId.get(t.accountId);
+    if (!account) continue;
+    const done = t.status === "completed";
+    const rates = done ? (t.fxSnapshot?.usdPer ?? usdPer) : usdPer;
+    const value = rates ? convert(t.amount, account.currency, display, rates) : null;
+    if (value == null) continue;
+    out.push({
+      key: t.id,
+      date: t.dueDate,
+      label: t.description || account.name,
+      direction: "income",
+      amount: t.amount,
+      currency: account.currency,
+      value,
+      status: done ? "done" : "planned",
+      borrowed: true,
+    });
+  }
+  return out;
+}
+
+/** One card's statement in a month. */
+export interface MonthCardLine {
+  account: Account;
+  /** the first payment or the statement's day */
+  date: string | null;
+  /** in `currency`: the card's own when every line is in it, else the display currency */
+  amount: number;
+  currency: Currency;
+  /** display currency */
+  value: number;
+  /** paid: every payment made · planned: a payment set down, not made · expected: no payment says anything yet */
+  status: "paid" | "planned" | "expected";
+}
+
+/** Each card's statement for one month (the month's card groups), biggest first, and what they come to, paid and still to pay. */
+export function monthCardLines(
+  month: MonthlyMonth,
+  accountsById: ReadonlyMap<string, Account>,
+  display: Currency
+): { rows: MonthCardLine[]; totals: { all: number; paid: number; toPay: number } } {
+  const rows: MonthCardLine[] = [];
+  const totals = { all: 0, paid: 0, toPay: 0 };
+  for (const card of month.cardGroups) {
+    const account = accountsById.get(card.cardId);
+    if (!account) continue;
+    const items = card.items;
+    const paid = items.filter((i) => i.status === "done").reduce((sum, i) => sum + i.amount, 0);
+    const statement = items.some((i) => i.event.kind === "statement");
+    const status: MonthCardLine["status"] = items.every((i) => i.status === "done") ? "paid" : statement ? "expected" : "planned";
+    const own = items.every((i) => i.currency === account.currency);
+    rows.push({
+      account,
+      date: items[0]?.date ?? null,
+      amount: own ? cents(items.reduce((sum, i) => sum + i.native, 0)) : cents(card.total),
+      currency: own ? account.currency : display,
+      value: cents(card.total),
+      status,
+    });
+    totals.all += card.total;
+    totals.paid += paid;
+    totals.toPay += card.total - paid;
+  }
+  return { rows, totals: { all: cents(totals.all), paid: cents(totals.paid), toPay: cents(totals.toPay) } };
 }
