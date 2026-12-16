@@ -57,9 +57,9 @@ const segmentClass = (on: boolean) =>
   }`;
 
 /**
- * The Timeline, one of Reports' reports (/reports?tab=timeline): what
+ * The Timeline, Plan's first tab, "Next 12 months" (/planner): what
  * happened and what is planned on one axis, from lib/domain/timeline.ts.
- * `tabs` is the page's report picker.
+ * `tabs` is Plan's tab bar.
  *
  * - The stream, month by month: each month's in, out and net (and, up to this
  *   month, the six-month average), its days, and its rows: ledger rows with
@@ -180,7 +180,7 @@ export function TimelineTab({ tabs, accountParam }: { tabs: ReactNode; accountPa
   return (
     <div className="mx-auto max-w-7xl space-y-4" data-timeline>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">{t("reports.title")}</h1>
+        <h1 className="text-xl font-bold">{t("nav.planner")}</h1>
         <div className="flex items-center gap-2">
           <Button onClick={() => setTransferModal(true)}>⇄ {t("tx.newTransfer")}</Button>
           <Button variant="primary" onClick={() => setTxModal(true)}>

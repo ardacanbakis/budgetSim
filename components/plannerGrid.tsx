@@ -128,10 +128,12 @@ export function PlannerGrid({
   const { t } = useI18n();
   const canvas = useRef<HTMLDivElement | null>(null);
   const byId = new Map(blocks.map((b) => [b.id, b]));
-  const hidden = new Set(layout.hidden);
+  // a saved layout can name a card the page no longer has (the Forecast's
+  // Cash flow, which the Timeline took over): it's ignored, not shown
+  const hidden = new Set(layout.hidden.filter((id) => byId.has(id)));
 
   // a card the layout has never seen goes below everything already placed
-  const boxes: Record<string, CardBox> = { ...layout.boxes };
+  const boxes: Record<string, CardBox> = Object.fromEntries(Object.entries(layout.boxes).filter(([id]) => byId.has(id)));
   let floor = Object.values(boxes).reduce((m, b) => Math.max(m, b.y + b.h), 0);
   for (const b of blocks) {
     if (boxes[b.id] || hidden.has(b.id)) continue;

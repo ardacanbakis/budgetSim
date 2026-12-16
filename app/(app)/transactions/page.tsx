@@ -57,8 +57,8 @@ function TransactionsPage() {
  * ?tab=bills), so a link opens the right one. Switching replaces the history
  * entry (replaceQuery), so Back leaves the page rather than stepping between
  * tabs. The old Recurring tab (?tab=recurring, and /recurring) lands on
- * Income; the Timeline is Reports' first report now, and its old address
- * lands there.
+ * Income; the Timeline is Plan's first tab now, and its old address lands
+ * there.
  */
 function TransactionsScreen() {
   const { t } = useI18n();

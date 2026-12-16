@@ -37,7 +37,7 @@ async function enterDemo(page: Page, width = 1440, height = 1000) {
   await expect(page.getByText(/Net worth|Toplam varlık/).first()).toBeVisible({ timeout: 15_000 });
 }
 
-async function openPlan(page: Page, query = "") {
+async function openPlan(page: Page, query = "?tab=forecast") {
   await page.goto(`/planner${query}`);
   await expect(page.locator("main h1").first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("[data-plan-card]").first()).toBeVisible({ timeout: 15_000 });
@@ -188,9 +188,9 @@ test("custom canvas: a layout saved before the presets loads onto them", async (
   expect(sales[2]).toBe(2); // 3 columns → 2
   expect(sales[3]).toBe(6); // 7 rows → 6
   expect(await boxOf("dev")).toEqual([3, 7, 1, 1]); // pushed clear of the taller projections
-  // budgets had no box, nor did Month in & out, Cash flow or In today's money
+  // budgets had no box, nor did Month in & out or In today's money
   // (all newer than the layout): they go below everything placed
-  const unplaced = ["budgets", "month", "flow", "real"];
+  const unplaced = ["budgets", "month", "real"];
   const placed = await page.locator("[data-card]").evaluateAll(
     (els, skip) => els.filter((el) => !skip.includes(el.getAttribute("data-card")!)).map((el) => el.getAttribute("data-box")!.split(",").map(Number)),
     unplaced
@@ -317,7 +317,50 @@ test("Month in & out sits on the Forecast tab too, and steps through the months 
   const now = await step.getAttribute("data-month-step");
   await month.getByRole("button", { name: "Next month" }).click();
   await expect(step).not.toHaveAttribute("data-month-step", now!);
-  await expect(page).toHaveURL(/\/planner$/);
+  await expect(page).toHaveURL(/\/planner\?tab=forecast$/);
   await month.getByRole("button", { name: "Back to this month" }).click();
   await expect(step).toHaveAttribute("data-month-step", now!);
+});
+
+test("the Forecast's next 12 months meet the Next 12 months tab's, and a planned bill moves both alike", async ({ page }) => {
+  await enterDemo(page);
+  await openPlan(page);
+  const seam = page.locator("[data-seam]");
+  await expect(seam).toBeVisible();
+  const figures = async () => ({
+    forecast: Number(await seam.getAttribute("data-seam-forecast")),
+    timeline: Number(await seam.getAttribute("data-seam-timeline")),
+  });
+  // settled: the demo lays its recurring rows out on the first visit
+  await page.reload();
+  await expect(seam).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(800);
+  const before = await figures();
+  expect(Number.isFinite(before.forecast) && Number.isFinite(before.timeline)).toBe(true);
+  const apart = Math.abs(before.forecast - before.timeline) > Math.max(1, Math.abs(before.timeline) * 0.01);
+  if (apart) {
+    await expect(seam).toContainText(/^Net over the next 12 months: .+ here, .+ on the Next 12 months tab/);
+    await expect(seam).toContainText("recurring items not laid out yet");
+  } else {
+    await expect(seam).toContainText("the same as the Next 12 months tab");
+  }
+
+  // a big lira bill two months out lands on both sides, by the same amount
+  await page.evaluate((key) => {
+    const store = JSON.parse(localStorage.getItem(key)!);
+    const dentist = store.transactions.find((t: { description: string }) => t.description === "Dentist follow-up");
+    const d = new Date();
+    d.setDate(d.getDate() + 60);
+    const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    store.transactions.push({ ...dentist, id: "e2e-seam-bill", description: "Roof repair", amount: 100_000, dueDate: due, status: "planned" });
+    localStorage.setItem(key, JSON.stringify(store));
+  }, "renovator-demo-v5");
+  await page.reload();
+  await expect(seam).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await figures()).timeline).not.toBe(before.timeline);
+  const after = await figures();
+  const forecastMoved = before.forecast - after.forecast;
+  const timelineMoved = before.timeline - after.timeline;
+  expect(timelineMoved).toBeGreaterThan(0);
+  expect(Math.abs(forecastMoved - timelineMoved)).toBeLessThanOrEqual(2);
 });

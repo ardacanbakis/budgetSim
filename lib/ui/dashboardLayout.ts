@@ -149,11 +149,11 @@ export const CARD_SPECS = [
   }),
   // version 2 is built around it as its headline, so there it can't go
   spec("net-worth", { defaultOn: ON, always: "v2", route: "/reports", span: "sm:col-span-1", grid: { widths: WIDE, desktop: 12, estimate: 190, group: "overview" } }),
-  spec("safe-to-spend", { defaultOn: ON, route: "/reports?tab=timeline", span: "sm:col-span-1", grid: STAT }),
+  spec("safe-to-spend", { defaultOn: ON, route: "/planner", span: "sm:col-span-1", grid: STAT }),
   spec("cc-debt", { defaultOn: ON, route: "/cards", span: "sm:col-span-1", grid: STAT }),
   spec("victvs", { defaultOn: ON, nav: "/victvs", route: "/victvs", span: "sm:col-span-1", grid: STAT }),
   spec("accounts", { defaultOn: ON, route: "/accounts", span: "sm:col-span-1", grid: { widths: LIST, desktop: 6, estimate: 330, group: "overview" } }),
-  spec("upcoming", { defaultOn: ON, route: "/reports?tab=timeline", span: "sm:col-span-2", grid: { widths: LIST, desktop: 6, estimate: 340, group: "ahead" } }),
+  spec("upcoming", { defaultOn: ON, route: "/planner", span: "sm:col-span-2", grid: { widths: LIST, desktop: 6, estimate: 340, group: "ahead" } }),
   spec("monthly-flow", { defaultOn: ON, route: "/reports", span: "sm:col-span-2", grid: { widths: WIDE, desktop: 12, estimate: 330, group: "month" } }),
   spec("budgets", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 260, group: "month" } }),
   // no route: a self-contained widget with its own modal (whose clicks would

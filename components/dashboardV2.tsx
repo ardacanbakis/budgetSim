@@ -30,6 +30,7 @@ import { dashboardAccountRows } from "@/lib/ui/dashboardAccounts";
 import { isMixedGold } from "@/lib/ui/pocket/portfolioSections";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
 import { useDashboardProfile } from "@/lib/ui/useDashboardProfile";
+import { timelineHref } from "@/lib/ui/timeline";
 
 
 /**
@@ -78,7 +79,7 @@ export function DashboardV2() {
   const statFor = (id: CardId) => {
     switch (id) {
       case "safe-to-spend":
-        return { id, href: "/reports?tab=timeline", label: t("dashboard.safeToSpend"), value: money(d.safe.total), tone: d.safe.total >= 0 ? "pos" : "neg" };
+        return { id, href: timelineHref(), label: t("dashboard.safeToSpend"), value: money(d.safe.total), tone: d.safe.total >= 0 ? "pos" : "neg" };
       case "cc-debt":
         return {
           id,

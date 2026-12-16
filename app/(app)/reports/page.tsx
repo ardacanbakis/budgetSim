@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { redirect, useSearchParams } from "next/navigation";
 import { ReactNode, Suspense, useState } from "react";
 import {
   CartesianGrid,
@@ -40,7 +40,7 @@ import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, useColumns } from "@/components/columns";
 import { PocketPage, Segmented } from "@/components/pocket/kit";
 import { MonthlyTab } from "@/components/monthlyTab";
-import { TimelineTab } from "@/components/timelineTab";
+import { timelineHref } from "@/lib/ui/timeline";
 import { REPORT_LEGACY_KEY, useLocalToggle } from "@/lib/prefs";
 import { DEBT, ledgerMonths, MonthlyItem, stepMonth, UNCATEGORISED } from "@/lib/ui/monthly";
 import { replaceQuery } from "@/lib/ui/shallowUrl";
@@ -52,10 +52,6 @@ const AssetsTab = dynamic(() => import("@/components/assetsTab").then((m) => m.A
   loading: () => <Spinner />,
 });
 
-const PocketTimeline = dynamic(() => import("@/components/pocket/timeline").then((m) => m.PocketTimeline), {
-  ssr: false,
-  loading: () => <Spinner />,
-});
 
 /** a key for card payments in the category trends: they have no category of their own */
 const CARD_PAYMENTS = "__card_payments__";
@@ -83,9 +79,11 @@ const TREND_SLOTS = [
   "var(--viz-series-5)",
 ];
 
-// Cash flow folded into Monthly (the same months, one engine): an old
-// ?tab=cashflow link lands there, as any report this page doesn't know does
-const REPORTS = ["monthly", "timeline", "spending", "networth", "assets"] as const;
+// the past, one report at a time. Cash flow folded into Monthly (the same
+// months, one engine): an old ?tab=cashflow link lands there, as any report
+// this page doesn't know does. The Timeline is Plan's first tab now, and
+// its old address here goes there (?account= with it).
+const REPORTS = ["monthly", "spending", "networth", "assets"] as const;
 type Report = (typeof REPORTS)[number];
 
 export default function ReportsPage() {
@@ -98,24 +96,24 @@ export default function ReportsPage() {
 }
 
 /**
- * One report at a time, picked at the top and kept in the URL (?tab=):
- * Monthly first and by default (every month's income and expenses, as a
- * chart and a table, components/monthlyTab.tsx; it took in Cash flow, whose
- * old address lands there), the Timeline (?account= picks its account), then
- * Spending (category trends and income sources, from the same month engine),
- * Net worth (its history, the currency
+ * The past, one report at a time, picked at the top and kept in the URL
+ * (?tab=): Monthly first and by default (every month's income and expenses,
+ * as a chart and a table, components/monthlyTab.tsx; it took in Cash flow,
+ * whose old address lands there), then Spending (category trends and income
+ * sources, from the same month engine), Net worth (its history, the currency
  * allocation and FX conversions) and Assets (each asset's amount and value
- * month by month, and what moved it). Switching replaces the history entry
- * (replaceQuery), as the Transactions tabs do. In Pocket the Timeline is
- * Pocket's own (components/pocket/timeline.tsx) and the picker a segmented
- * control; the other reports keep their Classic markup there.
+ * month by month, and what moved it). What's coming is Plan's: the
+ * Timeline's old address here (?tab=timeline, ?account= with it) goes to
+ * Plan's first tab. Switching replaces the history entry (replaceQuery), as
+ * the Transactions tabs do. In Pocket the picker is a segmented control; the
+ * reports keep their Classic markup there.
  */
 function ReportsScreen() {
   const { t } = useI18n();
   const params = useSearchParams();
   const pocket = usePocket();
+  if (params.get("tab") === "timeline") redirect(timelineHref(params.get("account")));
   const report: Report = parseTab(params.get("tab"), REPORTS, "monthly");
-  const account = params.get("account");
   const pick = (next: Report) => replaceQuery(next === "monthly" ? "/reports" : `/reports?tab=${next}`);
 
   const picker = pocket ? (
@@ -154,16 +152,6 @@ function ReportsScreen() {
       </PocketPage>
     ) : (
       <MonthlyTab tabs={picker} />
-    );
-  }
-  if (report === "timeline") {
-    return pocket ? (
-      <PocketPage title={t("reports.title")}>
-        {picker}
-        <PocketTimeline key={account ?? ""} accountParam={account} />
-      </PocketPage>
-    ) : (
-      <TimelineTab key={account ?? ""} tabs={picker} accountParam={account} />
     );
   }
   if (report === "assets") {

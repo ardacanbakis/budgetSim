@@ -19,8 +19,7 @@ import { PocketRecurring } from "./recurring";
  * Transactions | Income | Bills, with the open tab kept in the URL
  * (?tab=income, ?tab=bills) as the Classic page keeps it, so a link lands on
  * the right one; the old Recurring tab (?tab=recurring) lands on Income. The
- * Timeline is Reports' first report now (/reports?tab=timeline); its old
- * address lands there.
+ * Timeline is Plan's first tab now (/planner); its old address lands there.
  *
  * The ledger tab is PocketActivity (components/pocket/activity.tsx), keyed by
  * its deep link (?show=due, ?filter=, ?account=, ?q=) so following a new link

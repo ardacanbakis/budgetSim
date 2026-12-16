@@ -67,6 +67,13 @@ export function CommandPalette({
       hint: t("palette.page"),
       run: go("/settings?tab=dashboard"),
     });
+    // Plan opens on Next 12 months (the Timeline); the rest are its tabs
+    pages.push({
+      id: "nav:/planner?tab=forecast",
+      label: t("pages.forecast"),
+      hint: t("palette.page"),
+      run: go("/planner?tab=forecast"),
+    });
     // a tab of Plan now, not a page of its own
     pages.push({
       id: "nav:/planner?tab=evim",
@@ -88,8 +95,8 @@ export function CommandPalette({
       run: go("/accounts?view=debts"),
     });
     pages.push({
-      id: "nav:/reports?tab=timeline",
-      label: t("timeline.tab"),
+      id: "nav:/planner?tab=timeline",
+      label: t("pages.next12"),
       hint: t("palette.page"),
       run: go(timelineHref()),
     });

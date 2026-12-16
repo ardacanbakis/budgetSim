@@ -215,11 +215,12 @@ test.describe("Pocket desk pages", () => {
 
   test("Plan's forecast is a phone screen, not the desk one, and its links reach the desk tabs", async ({ page }) => {
     await enterPocket(page);
-    await page.goto("/planner");
-    await expect(page.getByRole("heading", { level: 1, name: "Forecast" })).toBeVisible({ timeout: 15_000 });
+    await page.goto("/planner?tab=forecast");
+    await expect(page.getByRole("heading", { level: 1, name: "Plan" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("group", { name: "Plan" }).getByRole("button", { name: "Forecast" })).toHaveAttribute("aria-pressed", "true");
 
-    // the three cards you read away from a desk, and none of the canvas
-    expect(await page.locator("main h2").allInnerTexts()).toEqual(["Month in & out", "Cash flow, day by day", "In today's money"]);
+    // the two cards you read away from a desk, and none of the canvas
+    expect(await page.locator("main h2").allInnerTexts()).toEqual(["Month in & out", "In today's money"]);
     await expect(page.locator("[data-plan-card]")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Export JSON" })).toBeHidden();
     // and no "easier on a larger screen" note: this screen is built for the phone
@@ -230,7 +231,7 @@ test.describe("Pocket desk pages", () => {
     await expect(page).toHaveURL(/\/planner\?tab=evim$/);
     await expect(page.locator('[data-plan-card="evim-schedule"]')).toBeVisible({ timeout: 15_000 });
 
-    await page.goto("/planner");
+    await page.goto("/planner?tab=forecast");
     await page.getByRole("link", { name: "Loan simulator" }).click();
     await expect(page).toHaveURL(/\/planner\?tab=loan$/);
     await expect(page.locator('[data-plan-card="loan-tracked"]')).toBeVisible({ timeout: 15_000 });
@@ -325,7 +326,7 @@ test("Pocket off: the desk markers change nothing", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Print monthly report/ })).toBeVisible();
 
   // with Pocket off, Plan's forecast is the canvas on any screen
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await expect(page.locator("main h1").first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
   // the projections scroll inside their card, at its preset height

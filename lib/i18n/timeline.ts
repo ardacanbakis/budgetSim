@@ -1,5 +1,5 @@
 /**
- * Strings for the Timeline (one of Reports' reports), under timeline.* — shared by the
+ * Strings for the Timeline (Plan's first tab, Next 12 months), under timeline.* — shared by the
  * Classic and Pocket layouts, English and Turkish side by side so a key
  * can't exist in one and not the other. Pocket's own few (its shorter tab
  * labels, the jump pill) are in lib/i18n/pocket/timeline.ts.
@@ -8,7 +8,6 @@
  * tx.planned, tx.complete, recurring.title, common.today.
  */
 export const en = {
-  tab: "Timeline",
   today: "Today",
   todayOn: "Today · {date}",
   overdue: "Overdue · {count}",
@@ -76,7 +75,6 @@ export const en = {
 };
 
 export const tr: typeof en = {
-  tab: "Zaman tüneli",
   today: "Bugün",
   todayOn: "Bugün · {date}",
   overdue: "Gecikmiş · {count}",

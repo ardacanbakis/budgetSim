@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * The Classic Timeline tab (/reports?tab=timeline): the stream with its
+ * The Classic Timeline, Plan's Next 12 months tab (/planner): the stream with its
  * Today divider, the side panel, and the Ledger tab's own actions. Runs in
  * the demo at 1280×800.
  */
@@ -79,44 +79,46 @@ async function enterDemo(page: Page, edit?: (store: Store) => void) {
 
 const store = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}") as Store, DEMO_KEY);
 const tab = (page: Page, name: RegExp) => page.getByRole("tab", { name });
-const timelineTab = (page: Page) => tab(page, /^timeline$|^zaman tüneli$/i);
+const timelineTab = (page: Page) => tab(page, /^next 12 months$|^önümüzdeki 12 ay$/i);
 const ledgerTab = (page: Page) => tab(page, /^transactions$|^işlemler$/i);
 const today = (page: Page) => page.getByRole("separator", { name: /^(Today|Bugün) · / });
 
-test.describe("Timeline report", () => {
-  test("one of Reports' reports, after Monthly; the old address lands there", async ({ page }) => {
+test.describe("Timeline (Plan → Next 12 months)", () => {
+  test("Plan's first tab, Next 12 months; the old addresses land there", async ({ page }) => {
     await enterDemo(page);
-    await page.goto("/reports");
-    await expect(page.getByRole("tablist", { name: "Report" }).getByRole("tab")).toHaveText([
-      "Monthly",
-      "Timeline",
-      "Spending",
-      "Net worth",
-      "Assets",
+    await page.goto("/planner");
+    await expect(page.getByRole("tablist", { name: "Plan" }).getByRole("tab")).toHaveText([
+      "Next 12 months",
+      "Forecast",
+      "Evim sistemi",
+      "Loan simulator",
     ]);
-    // Reports opens on Monthly (e2e/monthly.spec.ts)
-    await expect(timelineTab(page)).toHaveAttribute("aria-selected", "false");
-    await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
-    await timelineTab(page).click();
-    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
+    await expect(timelineTab(page)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Plan", level: 1 })).toBeVisible();
     await expect(today(page)).toBeVisible();
 
-    // the other reports switch in place, kept in the URL
-    await tab(page, /^Spending$/).click();
-    await expect(page).toHaveURL(/\/reports\?tab=spending$/);
-    await expect(page.getByText(/^Category trends/)).toBeVisible();
+    // the other tabs switch in place, kept in the URL
+    await tab(page, /^Forecast$/).click();
+    await expect(page).toHaveURL(/\/planner\?tab=forecast$/);
     await expect(today(page)).toHaveCount(0);
     await timelineTab(page).click();
-    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
+    await expect(page).toHaveURL(/\/planner$/);
     await expect(today(page)).toBeVisible();
 
-    // Transactions keeps the ledger and recurring; the old link redirects, account and all
+    // Reports keeps the month and the long views; its old Timeline address redirects
+    await page.goto("/reports");
+    await expect(page.getByRole("tablist", { name: "Report" }).getByRole("tab")).toHaveText(["Monthly", "Spending", "Net worth", "Assets"]);
+    await page.goto("/reports?tab=timeline");
+    await expect(page).toHaveURL(/\/planner$/);
+    await expect(today(page)).toBeVisible();
+
+    // Transactions keeps the ledger and recurring; its old link redirects, account and all
     await page.goto("/transactions");
     await expect(page.getByRole("tablist", { name: "Transactions" }).getByRole("tab")).toHaveText(["Transactions", "Income", "Bills"]);
     await expect(ledgerTab(page)).toHaveAttribute("aria-selected", "true");
     const ziraat = (await store(page)).accounts.find((a) => a.name === "Ziraat TRY")!;
     await page.goto(`/transactions?tab=timeline&account=${ziraat.id}`);
-    await expect(page).toHaveURL(new RegExp(`/reports\\?tab=timeline&account=${ziraat.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/planner\\?account=${ziraat.id}$`));
     await expect(page.getByRole("combobox", { name: "Account" })).toHaveValue(ziraat.id);
     await expect(timelineTab(page)).toHaveAttribute("aria-selected", "true");
   });
@@ -125,14 +127,14 @@ test.describe("Timeline report", () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await enterDemo(page);
     await page.goto("/");
-    await page.locator('[data-card="upcoming"] a[href="/reports?tab=timeline"]').first().click();
-    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
+    await page.locator('[data-card="upcoming"] a[href="/planner"]').first().click();
+    await expect(page).toHaveURL(/\/planner$/);
     await expect(today(page)).toBeVisible();
   });
 
   test("Today, the Bonus Card statement, the lowest point ahead and the loan's last payment", async ({ page }) => {
     await enterDemo(page);
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     await expect(today(page)).toBeVisible();
     const bonus = page.locator("[data-statement]").filter({ hasText: "Bonus Card statement" }).first();
     await expect(bonus).toBeVisible();
@@ -153,7 +155,7 @@ test.describe("Timeline report", () => {
 
   test("✓ Complete marks a planned row done, with the Ledger tab's own form", async ({ page }) => {
     await enterDemo(page);
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     const dentist = page.locator("[data-event]").filter({ hasText: "Dentist follow-up" }).first();
     await expect(dentist).toBeVisible();
     const id = (await dentist.getAttribute("data-event"))!;
@@ -171,7 +173,7 @@ test.describe("Timeline report", () => {
     await enterDemo(page, (s) => {
       s.accounts.find((a) => a.name === "Bonus Card")!.paymentDay = day;
     });
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     await page.getByRole("button", { name: "Pay Bonus Card" }).first().click();
     await expect(page.getByRole("heading", { name: /Record payment — Bonus Card/ })).toBeVisible();
   });
@@ -179,19 +181,19 @@ test.describe("Timeline report", () => {
   test("one account from the link: its chart, and the balance after each row", async ({ page }) => {
     await enterDemo(page);
     const ziraat = (await store(page)).accounts.find((a) => a.name === "Ziraat TRY")!;
-    await page.goto(`/reports?tab=timeline&account=${ziraat.id}`);
+    await page.goto(`/planner?account=${ziraat.id}`);
     await expect(page.getByRole("img", { name: "Ziraat TRY: balance over time" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("combobox", { name: "Account" })).toHaveValue(ziraat.id);
     await expect(page.locator("[data-event] [title='Balance after']").first()).toHaveText(/^→ −?₺[\d,.]+$/);
     // the lowest-point line toggles the account off again
     await page.locator("[data-lowest]").getByRole("button", { name: /Ziraat TRY/ }).click();
-    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
+    await expect(page).toHaveURL(/\/planner$/);
     await expect(page.getByRole("img", { name: /balance over time/ })).toHaveCount(0);
   });
 
   test("Month sums each month up: biggest outflows, statements, markers", async ({ page }) => {
     await enterDemo(page);
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     await page.getByRole("group", { name: "Show by" }).getByRole("button", { name: "Month" }).click();
     await expect(page.getByRole("heading", { name: "Biggest outflows" }).first()).toBeVisible();
     await expect(today(page)).toBeAttached();
@@ -207,16 +209,23 @@ test.describe("Timeline report", () => {
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: /Quick jump/i });
     await expect(palette).toBeVisible();
-    await page.keyboard.type("timeline");
-    await expect(palette.getByRole("button", { name: /Timeline/ })).toBeVisible();
+    await page.keyboard.type("next 12");
+    await expect(palette.getByRole("button", { name: /Next 12 months/ })).toBeVisible();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/reports\?tab=timeline$/);
+    await expect(page).toHaveURL(/\/planner$/);
     await expect(timelineTab(page)).toHaveAttribute("aria-selected", "true");
+    // and the Forecast, now a tab beside it
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("forecast");
+    await expect(palette.getByRole("button", { name: /^Forecast/ })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/planner\?tab=forecast$/);
+    await expect(tab(page, /^Forecast$/)).toHaveAttribute("aria-selected", "true");
   });
 
   test("expected VICTVS payouts: dashed, and counted only when switched on", async ({ page }) => {
     await enterDemo(page);
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     const expected = page.locator("[data-expected]").first();
     await expect(expected).toContainText(/VICTVS · expected ~\$[\d,]+/);
     await expect(expected).toContainText("not in balances");
@@ -231,7 +240,7 @@ test.describe("Timeline report", () => {
 
   test("lira runway: short on the day a big bill lands, with the transfer that covers it", async ({ page }) => {
     await enterDemo(page, (s) => bigBill(s, 10));
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     const runway = page.locator("[data-runway]");
     const by = businessDayBefore(10);
     await expect(runway).toHaveAttribute("data-runway", "short");
@@ -268,7 +277,7 @@ test.describe("Timeline report", () => {
     await enterDemo(page, (s) => {
       s.accounts.find((a) => a.name === "Ziraat TRY")!.openingBalance = 100_000_000;
     });
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     await expect(page.locator("[data-runway]")).toContainText("Your lira covers everything planned for the next 3 months.");
     await expect(page.getByRole("button", { name: "Plan this transfer" })).toHaveCount(0);
   });
@@ -276,7 +285,7 @@ test.describe("Timeline report", () => {
   test("reads naturally in Turkish", async ({ page }) => {
     await enterDemo(page);
     await page.evaluate(() => localStorage.setItem("renovator-locale", "tr"));
-    await page.goto("/reports?tab=timeline");
+    await page.goto("/planner");
     await expect(timelineTab(page)).toHaveAttribute("aria-selected", "true");
     await expect(today(page)).toHaveAccessibleName(/^Bugün · /);
     await expect(page.getByRole("heading", { name: "Önümüzdeki en düşük nokta" })).toBeVisible();

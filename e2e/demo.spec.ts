@@ -614,7 +614,7 @@ test("wave12: rate ticker renders quotes and can be switched off in settings", a
 test("planner: what-if items and budgets move the horizon, and survive a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
 
   const horizonCard = page.locator("text=Net worth at horizon").locator("..");
   await page.getByRole("button", { name: "5y" }).click();
@@ -656,7 +656,7 @@ test("planner: what-if items and budgets move the horizon, and survive a reload"
 test("planner: per-item currency, and devaluation erodes a fixed TRY loan", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.getByRole("button", { name: "10y" }).click();
   await page.waitForTimeout(400);
 
@@ -694,7 +694,7 @@ test("planner: per-item currency, and devaluation erodes a fixed TRY loan", asyn
 test("planner: year jumps on the slider and expandable month detail", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
 
   // the slider carries clickable year marks 1y…10y
   await expect(page.getByRole("button", { name: /^\d+y$/ })).toHaveCount(10);
@@ -782,7 +782,7 @@ test("part1: victvs payouts group by year and month", async ({ page }) => {
 test("part1: planner models a lost income source", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   const horizon = page.locator("text=Net worth at horizon").locator("..");
   const before = (await horizon.textContent()) ?? "";
   await page.getByRole("button", { name: /^VICTVS$/ }).first().click();
@@ -1063,7 +1063,7 @@ test("part3: wide tables stack into cards on a phone", async ({ page }) => {
 test("part3: no page scrolls sideways on an iPhone 16 Pro", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await enterDemo(page);
-  for (const path of ["/", "/accounts", "/transactions", "/cards", "/victvs", "/transactions?tab=income", "/transactions?tab=bills", "/accounts?view=debts", "/reports", "/reports?tab=cashflow", "/reports?tab=spending", "/reports?tab=networth", "/planner", "/planner?tab=evim", "/planner?tab=loan", "/gadgets", "/settings"]) {
+  for (const path of ["/", "/accounts", "/transactions", "/cards", "/victvs", "/transactions?tab=income", "/transactions?tab=bills", "/accounts?view=debts", "/reports", "/reports?tab=cashflow", "/reports?tab=spending", "/reports?tab=networth", "/planner", "/planner?tab=forecast", "/planner?tab=evim", "/planner?tab=loan", "/gadgets", "/settings"]) {
     await page.goto(path);
     await page.waitForTimeout(600);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -1074,7 +1074,7 @@ test("part3: no page scrolls sideways on an iPhone 16 Pro", async ({ page }) => 
 test("scenarios: named plans save, reload and compare", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 1000 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await expect(page.getByRole("heading", { name: /^plan$/i })).toBeVisible();
 
   // the plan that was device-local is now a named scenario
@@ -1122,7 +1122,7 @@ test("scenarios: named plans save, reload and compare", async ({ page }) => {
 test("funding: a short month is paid from an asset you choose", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(800);
 
   // spend far more than comes in, so every month is short
@@ -1159,7 +1159,7 @@ test("funding: a short month is paid from an asset you choose", async ({ page })
 test("planner custom view: place, resize, hide, and it becomes the default", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(1000);
 
   // the reading layouts stay narrow; the custom canvas takes the screen
@@ -1240,7 +1240,7 @@ test("planner custom view: place, resize, hide, and it becomes the default", asy
 test("funding: the card logs every sale, and the badges explain themselves", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(800);
 
   await page.getByRole("button", { name: /Add item/i }).click();
@@ -1264,7 +1264,7 @@ test("funding: the card logs every sale, and the badges explain themselves", asy
 test("funding never covers a gap out of money that isn't there", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(800);
 
   // spend far beyond everything owned, in one month
@@ -1301,7 +1301,7 @@ test("funding never covers a gap out of money that isn't there", async ({ page }
 test("planner: net worth runs down to nothing and stays down", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(900);
   await page.getByRole("button", { name: /^10y$/ }).click();
 
@@ -1341,7 +1341,7 @@ test("planner: net worth runs down to nothing and stays down", async ({ page }) 
 test("planner: short only past ₺1,000, grouped detail, sorted what-if items", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(900);
 
   // two items, added newest-first, so ordering has something to fix
@@ -1398,7 +1398,7 @@ test("planner: short only past ₺1,000, grouped detail, sorted what-if items", 
 test("planner: funding columns, headline picker, and a JSON export that checks itself", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(900);
 
   // the funding card says which number is which
@@ -1485,7 +1485,7 @@ test("settings: the Short threshold drives the planner's tags", async ({ page })
   await page.setViewportSize({ width: 1400, height: 1000 });
   await enterDemo(page);
 
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Add item/i }).click();
   await page.getByLabel(/^Name$/i).fill("Runaway");
@@ -1500,7 +1500,7 @@ test("settings: the Short threshold drives the planner's tags", async ({ page })
   await page.goto("/settings");
   await page.getByLabel(/smallest gap worth a tag/i).fill("99999999");
   await page.waitForTimeout(300);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(1200);
   expect(await page.locator("table.stack-sm tbody tr").filter({ hasText: "Short" }).count()).toBe(0);
 });
@@ -1717,7 +1717,7 @@ test("style: quick jump finds a page and an account by a few letters", async ({ 
 test("planner: a loan pays out, then bills you back with interest", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(1800);
 
   // the headline tile is a label div followed by a value div inside one card
@@ -1768,7 +1768,7 @@ test("planner: a loan pays out, then bills you back with interest", async ({ pag
 test("planner: what-if items group by type by default and split into two cards", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 1100 });
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(1800);
 
   // grouping is the default now — it's how the list reads best
@@ -1938,7 +1938,7 @@ test("savings: a saved scenario survives a deep link and overlays the planner", 
   await expect(page.getByLabel("Scenario name")).toHaveValue("");
 
   // the planner can lay it over the projection without writing anything
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.waitForTimeout(2000);
   const toggle = page.getByRole("checkbox", { name: "Evim 5M" });
   await expect(toggle).toBeVisible();

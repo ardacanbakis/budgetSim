@@ -409,7 +409,7 @@ test("lira devaluation in Rate history: real averages over 1, 3 and 5 years, and
 test("the Plan's devaluation starts from the lira's real average, and any window is a click away", async ({ page }) => {
   await pinLiraHistory(page);
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   await page.getByText("Model a steadily weakening lira").click();
 
   // the default 25% gives way to the real three-year average

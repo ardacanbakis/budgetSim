@@ -6,6 +6,7 @@
 export const en = {
   // the Plan page's tabs
   forecast: "Forecast",
+  next12: "Next 12 months",
   loanSimulator: "Loan simulator",
   // the loan simulator, once a loan is tracked
   trackedNow: "Now tracking {name}.",
@@ -22,6 +23,7 @@ export const en = {
 
 export const tr: typeof en = {
   forecast: "Tahmin",
+  next12: "Önümüzdeki 12 ay",
   loanSimulator: "Kredi simülatörü",
   trackedNow: "{name} artık takipte.",
   openInDebts: "Portföy → Borçlar'da gör",
