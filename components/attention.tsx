@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { CardPaymentReminders, useUnsnoozed } from "@/components/cardPaymentReminder";
 import { PendingConversions, useConversions } from "@/components/convertedIncome";
 import { useDataIssues } from "@/components/dataCheck";
+import { Section } from "@/components/pocket/kit";
 import { Badge, Card, CardHeader } from "@/components/ui";
 import { useAccounts, useCardEstimates, useTransactions } from "@/lib/data/queries";
 import { buildCardBook, CardPaymentReminder, cardPaymentReminders } from "@/lib/domain/cards";
@@ -84,48 +85,65 @@ export function useAttention(layout: NormalizedLayout | null): Attention | null 
   };
 }
 
-export function AttentionCard({ attention, className }: { attention: Attention | null; className?: string }) {
+export function AttentionCard({
+  attention,
+  className,
+  frame = "card",
+}: {
+  attention: Attention | null;
+  className?: string;
+  /** card: on the dashboards; section: one of Pocket Home's sections */
+  frame?: "card" | "section";
+}) {
   const { t } = useI18n();
   const a = attention;
+  const badge = a && a.count > 0 ? <Badge tone={a.overdue ? "red" : "amber"}>{t("attention.countN", { count: a.count })}</Badge> : undefined;
+  const body = (
+    <div data-attention={a ? a.count : "loading"}>
+      {a == null ? null : a.count === 0 ? (
+        <p className="flex items-center gap-2 px-[var(--ui-card-pad-x)] py-[var(--ui-card-pad-y)] text-sm text-emerald-700 dark:text-emerald-400">
+          <span aria-hidden>✓</span>
+          {t("attention.allClear")}
+        </p>
+      ) : (
+        <div className="divide-y divide-[var(--edge-soft)]">
+          {a.reminders.length + a.bills.length > 0 ? (
+            <CardPaymentReminders reminders={a.reminders} bills={a.bills} variant="rows" />
+          ) : null}
+          {a.issues > 0 ? (
+            <Link
+              href="/settings?tab=check"
+              data-datacheck-nudge
+              className="flex items-center justify-between gap-3 px-[var(--ui-card-pad-x)] py-[var(--ui-row-py)] text-sm hover:bg-[var(--edge-soft)]"
+            >
+              <span className="flex items-center gap-2">
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                {t("datacheck.nudge", { count: a.issues })}
+              </span>
+              <span className="shrink-0 font-medium text-teal-600 dark:text-teal-400">{t("datacheck.review")} →</span>
+            </Link>
+          ) : null}
+          {a.conversions > 0 ? <PendingConversions bare className="px-[var(--ui-card-pad-x)] py-[var(--ui-card-pad-y)]" /> : null}
+        </div>
+      )}
+      {a && a.snoozed > 0 ? (
+        <p className="border-t border-[var(--edge-soft)] px-[var(--ui-card-pad-x)] py-1.5 text-xs text-zinc-500">
+          {t("attention.snoozedN", { count: a.snoozed })}
+        </p>
+      ) : null}
+    </div>
+  );
+  if (frame === "section") {
+    return (
+      <Section title={t("dashboard.card_attention")} action={badge} flush>
+        {body}
+      </Section>
+    );
+  }
   return (
     <Card className={className}>
-      <CardHeader
-        title={t("dashboard.card_attention")}
-        action={a && a.count > 0 ? <Badge tone={a.overdue ? "red" : "amber"}>{t("attention.countN", { count: a.count })}</Badge> : undefined}
-      />
-      <div data-attention={a ? a.count : "loading"}>
-        {a == null ? null : a.count === 0 ? (
-          <p className="flex items-center gap-2 px-[var(--ui-card-pad-x)] py-[var(--ui-card-pad-y)] text-sm text-emerald-700 dark:text-emerald-400">
-            <span aria-hidden>✓</span>
-            {t("attention.allClear")}
-          </p>
-        ) : (
-          <div className="divide-y divide-[var(--edge-soft)]">
-            {a.reminders.length + a.bills.length > 0 ? (
-              <CardPaymentReminders reminders={a.reminders} bills={a.bills} variant="rows" />
-            ) : null}
-            {a.issues > 0 ? (
-              <Link
-                href="/settings?tab=check"
-                data-datacheck-nudge
-                className="flex items-center justify-between gap-3 px-[var(--ui-card-pad-x)] py-[var(--ui-row-py)] text-sm hover:bg-[var(--edge-soft)]"
-              >
-                <span className="flex items-center gap-2">
-                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-                  {t("datacheck.nudge", { count: a.issues })}
-                </span>
-                <span className="shrink-0 font-medium text-teal-600 dark:text-teal-400">{t("datacheck.review")} →</span>
-              </Link>
-            ) : null}
-            {a.conversions > 0 ? <PendingConversions bare className="px-[var(--ui-card-pad-x)] py-[var(--ui-card-pad-y)]" /> : null}
-          </div>
-        )}
-        {a && a.snoozed > 0 ? (
-          <p className="border-t border-[var(--edge-soft)] px-[var(--ui-card-pad-x)] py-1.5 text-xs text-zinc-500">
-            {t("attention.snoozedN", { count: a.snoozed })}
-          </p>
-        ) : null}
-      </div>
+      <CardHeader title={t("dashboard.card_attention")} action={badge} />
+      {body}
     </Card>
   );
 }

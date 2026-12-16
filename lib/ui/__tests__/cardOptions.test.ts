@@ -49,7 +49,7 @@ describe("the merged cards' options", () => {
     expect(monthOptions(fresh)).toEqual({ sections: ["inout", "statements"], rows: 10 });
     expect(cardsDebtOptions(fresh)).toEqual({ sections: ["statements", "debt"], limit: true, ahead: true });
     expect(upcomingOptions(fresh)).toEqual({ fixedCosts: false, skipAttention: true });
-    expect(recentOptions(fresh)).toEqual({ sections: ["money", "edits"], days: 7 });
+    expect(recentOptions(fresh)).toEqual({ sections: ["money"], days: 7 });
     expect(victvsOutlookMonths(fresh)).toBe(3);
   });
 
@@ -59,7 +59,8 @@ describe("the merged cards' options", () => {
     expect(monthOptions(layout).sections).toEqual(["statements", "pace"]);
     layout = setMonthSection(setMonthSection(layout, "statements", false), "pace", false);
     expect(monthOptions(layout).sections).toEqual(["pace"]);
-    expect(recentOptions(setRecentSection(setRecentSection(fresh, "money", false), "edits", false)).sections).toEqual(["edits"]);
+    expect(recentOptions(setRecentSection(setRecentSection(fresh, "edits", true), "money", false)).sections).toEqual(["edits"]);
+    expect(recentOptions(setRecentSection(fresh, "money", false)).sections).toEqual(["money"]);
   });
 
   it("read what they don't know as their defaults", () => {

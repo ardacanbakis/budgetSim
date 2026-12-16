@@ -168,7 +168,8 @@ export interface RecentOptions {
 
 export function recentOptions(layout: NormalizedLayout): RecentOptions {
   const raw = entry(layout, "recent");
-  return { sections: sectionsOf(raw.sections, RECENT_SECTIONS, RECENT_SECTIONS), days: oneOf(raw.days, RECENT_RANGES, 7) };
+  // the money, as Recent activity always was; the edits (what Recent changes was) when asked for
+  return { sections: sectionsOf(raw.sections, RECENT_SECTIONS, ["money"]), days: oneOf(raw.days, RECENT_RANGES, 7) };
 }
 
 export function setRecentSection(layout: NormalizedLayout, section: RecentSection, on: boolean): NormalizedLayout {

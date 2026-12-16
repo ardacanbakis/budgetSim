@@ -461,9 +461,9 @@ test.describe("Optional cards", () => {
       await expect(card(page, id)).toBeVisible({ timeout: 15_000 });
       await expect(mark(card(page, id)).first()).toBeVisible();
     }
-    // Cards & debt has both its parts, and Recent its edits too
+    // Cards & debt has both its parts; Recent its money, the edits waiting to be asked for
     await expect(card(page, "cards-debt").locator("[data-cards-section=debt]")).toContainText("Owed in all");
-    await expect(card(page, "recent").locator("[data-recent-section=edits]")).toBeVisible();
+    await expect(card(page, "recent").locator("[data-recent-section=edits]")).toHaveCount(0);
     // the strict match the other specs enter the demo by still finds one element
     await expect(page.getByText(/Net worth|Toplam varlık/)).toBeVisible();
 

@@ -135,6 +135,8 @@ export function CardPaymentReminders({
     overdue: "purchases.billReminderOverdue",
   } as const;
   const rows = variant === "rows";
+  // a line of a Pocket section: buttons as tall as a finger needs
+  const touch = rows ? "pocket:min-h-11" : undefined;
   const tone = (when: CardPaymentReminder["when"]) =>
     rows
       ? {
@@ -173,10 +175,10 @@ export function CardPaymentReminders({
             })}
           </div>
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => snooze(billKey(b))}>
+            <Button variant="ghost" onClick={() => snooze(billKey(b))} className={touch}>
               {t("purchases.payLater")}
             </Button>
-            <Button variant="primary" disabled={!rates.data || markBillPaid.isPending} onClick={() => markBillPaid.mutate(b)}>
+            <Button variant="primary" disabled={!rates.data || markBillPaid.isPending} onClick={() => markBillPaid.mutate(b)} className={touch}>
               {t("purchases.payMarkPaid")}
             </Button>
           </div>
@@ -199,15 +201,15 @@ export function CardPaymentReminders({
               {r.unmade.length > 0 ? t("purchases.payReminderRecorded", vars) : t("purchases.payReminderBody", vars)}
             </div>
             <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => snooze(dismissKey(r))}>
+              <Button variant="ghost" onClick={() => snooze(dismissKey(r))} className={touch}>
                 {t("purchases.payLater")}
               </Button>
               {r.unmade.length > 0 ? (
-                <Button variant="primary" disabled={!rates.data || markPaid.isPending} onClick={() => markPaid.mutate(r)}>
+                <Button variant="primary" disabled={!rates.data || markPaid.isPending} onClick={() => markPaid.mutate(r)} className={touch}>
                   {t("purchases.payMarkPaid")}
                 </Button>
               ) : (
-                <Button variant="primary" onClick={() => setPaying(r)}>
+                <Button variant="primary" onClick={() => setPaying(r)} className={touch}>
                   {t("purchases.payConfirm")}
                 </Button>
               )}

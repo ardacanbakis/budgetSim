@@ -7,9 +7,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * Pocket's Home (/): the hero, "Coming up" with one action per row, the
- * accounts strip, budgets and recent activity. Runs in the demo at 390×844
- * with the Pocket phone layout switched on.
+ * Pocket's Home (/): the hero, Needs attention, "Coming up" with one action
+ * per row (less what Needs attention lists), the accounts strip, budgets and
+ * recent activity: the tablet & phone layout's cards. Runs in the demo at
+ * 390×844 with the Pocket phone layout switched on.
  */
 
 const DEMO_KEY = "renovator-demo-v5";
@@ -54,6 +55,7 @@ async function enterPocket(
 
 const store = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}") as Store, DEMO_KEY);
 const comingUpRows = (page: Page) => page.locator("[data-coming-up] > li");
+const attention = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: /^(Needs attention|Dikkat gerektirenler)$/ }) });
 const hero = (page: Page) => page.getByRole("region", { name: /^(Net worth|Safe to spend) · / });
 const snackbar = (page: Page) => page.locator("[role=status]").filter({ hasText: /Marked paid|Ödendi/ });
 
@@ -67,7 +69,7 @@ async function bottomOf(locator: Locator): Promise<number> {
 }
 
 test.describe("Pocket home", () => {
-  test("shows the hero and at least four Coming-up rows before the first scroll", async ({ page }) => {
+  test("shows the hero, what needs attention and Coming up before the first scroll", async ({ page }) => {
     await enterPocket(page);
     await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
@@ -79,20 +81,17 @@ test.describe("Pocket home", () => {
     await expect(top.getByText(/owed on cards/)).toBeVisible();
     await expect(top.getByRole("button", { name: /USD\/TRY [\d.]+ · EUR\/TRY [\d.]+/ })).toBeVisible();
 
-    // overdue first, and four rows clear of the tab bar without scrolling
+    // what's late leads, each with its button: the rent and the card's statement
+    await expect(attention(page).locator('[data-reminder="overdue"]')).toHaveCount(2);
+    await expect(attention(page).getByRole("button", { name: "Record payment" })).toBeVisible();
+    // then Coming up, starting clear of the tab bar without scrolling, and
+    // without the two Needs attention says
     const rows = comingUpRows(page);
-    expect(await rows.count()).toBeGreaterThanOrEqual(4);
-    expect(await bottomOf(rows.nth(3))).toBeLessThanOrEqual(844 - TAB_BAR);
+    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    expect(await bottomOf(rows.first())).toBeLessThanOrEqual(844 - TAB_BAR);
     await expect(rows.first()).toContainText(/days? late/);
+    await expect(rows.filter({ hasText: "Bonus Card" })).toHaveCount(0);
     await expect(page.getByText(/^Next 7 days · −?\$[\d,]+\.\d\d$/)).toBeVisible();
-
-    // the card statement: the Cards page's figure, and everything owed beneath it.
-    // Not a fixed number — which statement period today falls in moves the
-    // figure, and the row has to agree with the Pay sheet either way (below).
-    const card = rows.filter({ hasText: "Bonus Card" });
-    await expect(card).toContainText(/−₺[\d,]+\.\d\d/);
-    await expect(card).toContainText("Total owed ₺90,220.30");
-    await expect(card.getByRole("button", { name: "Pay Bonus Card" })).toBeVisible();
 
     // unpaid VICTVS sessions: one undated row to /victvs
     await expect(rows.filter({ hasText: /\d+ unpaid sessions?/ })).toContainText("+$187.50");
@@ -105,7 +104,14 @@ test.describe("Pocket home", () => {
 
   test("Pay opens the card payment form with the Cards page's suggestion", async ({ page }) => {
     await enterPocket(page);
+    // put off in Needs attention, the statement is Coming up's to list again
+    await attention(page).locator('[data-reminder="overdue"]').filter({ hasText: "Bonus Card" }).getByRole("button", { name: "Not now" }).click();
     const row = comingUpRows(page).filter({ hasText: "Bonus Card" });
+    // the Cards page's figure, and everything owed beneath it. Not a fixed
+    // number: which statement period today falls in moves the figure, and the
+    // row has to agree with the Pay sheet either way
+    await expect(row).toContainText(/−₺[\d,]+\.\d\d/);
+    await expect(row).toContainText("Total owed ₺90,220.30");
     // what the row says is owed, whichever statement period today falls in
     const shown = (await row.innerText()).match(/−₺([\d,]+\.\d\d)/)![1].replace(/,/g, "");
     await row.getByRole("button", { name: "Pay Bonus Card" }).click();
@@ -210,7 +216,7 @@ test.describe("Pocket home", () => {
 
   test("accounts, budgets and recent activity follow, and the rates footer opens the quotes", async ({ page }) => {
     await enterPocket(page);
-    expect(await headings(page)).toEqual(["Coming up", "Accounts", "Budgets", "Recent activity"]);
+    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
 
     // cards come last among the tiles, as what they're owed; then "All accounts"
     const strip = page.locator("section").filter({ has: page.getByRole("heading", { name: "Accounts" }) });
@@ -242,59 +248,59 @@ test.describe("Pocket home", () => {
     await page.screenshot({ path: `${SHOTS}/pocket-home-scrolled-light.png` });
   });
 
-  test("honours the section order kept on the device, and leaves Classic's layout alone", async ({ page }) => {
+  test("shows the sections this phone kept, until the tablet & phone layout is arranged, writing nothing", async ({ page }) => {
     await enterPocket(page, { home: ["comingUp", "budgets", "accounts", "!recent", "flow"] });
-    expect(await headings(page)).toEqual(["Coming up", "Budgets", "Accounts", "Monthly cashflow (USD)"]);
+    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Budgets", "Accounts", "Monthly cashflow (USD)"]);
     await expect(page.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
 
     await page.reload();
     await expect(page.locator("[data-coming-up]")).toBeVisible({ timeout: 15_000 });
-    expect(await headings(page)).toEqual(["Coming up", "Budgets", "Accounts", "Monthly cashflow (USD)"]);
+    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Budgets", "Accounts", "Monthly cashflow (USD)"]);
 
-    // back to the default order when the stored list goes
+    // back to the default when the phone's list goes
     await page.evaluate(() => localStorage.removeItem("renovator-pocket-home"));
     await page.reload();
     await expect(page.locator("[data-coming-up]")).toBeVisible({ timeout: 15_000 });
-    expect(await headings(page)).toEqual(["Coming up", "Accounts", "Budgets", "Recent activity"]);
+    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
     expect((await store(page)).settings.dashboardLayout).toBeNull();
   });
 
-  test("the Customise Home sheet hides and moves sections, on this phone only", async ({ page }) => {
+  test("the Customise Home sheet arranges the tablet & phone layout, which the iPad shows too", async ({ page }) => {
     await enterPocket(page);
     await page.getByRole("button", { name: "Customise Home" }).click();
     const sheet = page.getByRole("dialog");
+    await expect(sheet.locator("[data-home-shared]")).toHaveAttribute("data-home-shared", "phone");
     await sheet.getByRole("switch", { name: "Budgets" }).click();
     await expect(sheet.getByRole("switch", { name: "Budgets" })).toHaveAttribute("aria-checked", "false");
     await sheet.getByRole("button", { name: "Move Recent activity up" }).click();
     await sheet.getByRole("button", { name: "Move Recent activity up" }).click();
     // the first and last rows can't move further
-    await expect(sheet.getByRole("button", { name: "Move Coming up up" })).toBeDisabled();
+    await expect(sheet.getByRole("button", { name: "Move Needs attention up" })).toBeDisabled();
+    await expect(sheet.locator("[data-home-shared]")).toHaveAttribute("data-home-shared", "shared");
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
-    expect(await headings(page)).toEqual(["Coming up", "Recent activity", "Accounts"]);
-    expect(JSON.parse((await page.evaluate(() => localStorage.getItem("renovator-pocket-home")))!)).toEqual([
-      "comingUp",
-      "recent",
-      "accounts",
-      "!budgets",
-      "!flow",
-      "!goals",
-      "!gold",
-      "!thisMonth",
-      "!statements",
-      "!trend",
-      "!debt",
-      "!commitments",
-      "!victvsOutlook",
-      "!monthTop",
-      "!monthStatements",
-    ]);
-    expect((await store(page)).settings.dashboardLayout).toBeNull();
+    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Recent activity", "Accounts"]);
+    const saved = (await store(page)).settings.dashboardLayout as { profiles?: { tablet?: { hidden: string[]; order: string[] } } } | null;
+    expect(saved?.profiles?.tablet?.hidden).toContain("budgets");
+    expect(saved?.profiles?.tablet?.order.indexOf("recent")).toBeLessThan(saved!.profiles!.tablet!.order.indexOf("accounts"));
+    // nothing is kept on the phone any more
+    expect(await page.evaluate(() => localStorage.getItem("renovator-pocket-home"))).toBeNull();
 
+    // an iPad-wide screen in a version-2 style shows the same layout on the dashboard grid
+    await page.evaluate(() => localStorage.setItem("renovator-ui-style", "calm"));
+    await page.setViewportSize({ width: 1024, height: 1300 });
+    await page.reload();
+    await expect(page.locator("[data-dashboard-grid]")).toHaveAttribute("data-dashboard-grid", "tablet", { timeout: 15_000 });
+    await expect(page.locator('[data-dashboard-grid] > [data-card="budgets"]')).toHaveCount(0);
+    await expect(page.locator('[data-dashboard-grid] > [data-card="recent"]')).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.locator("[data-coming-up]")).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Customise Home" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Reset sections" }).click();
     await page.keyboard.press("Escape");
-    expect(await headings(page)).toEqual(["Coming up", "Accounts", "Budgets", "Recent activity"]);
+    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
   });
 
   test("the sheet's account choices are the dashboards' synced ones, and touch nothing else", async ({ page }) => {
@@ -317,50 +323,51 @@ test.describe("Pocket home", () => {
     expect(await page.evaluate(() => localStorage.getItem("renovator-pocket-home"))).toBeNull();
   });
 
-  test("the dashboards' optional cards can join Home as sections", async ({ page }) => {
+  test("the dashboards' other cards can join Home as sections", async ({ page }) => {
     await enterPocket(page);
     await page.getByRole("button", { name: "Customise Home" }).click();
     const sheet = page.getByRole("dialog");
-    for (const name of ["This month", "Card statements", "12-month trend", "Debts", "Fixed costs", "VICTVS outlook"]) {
-      await sheet.getByRole("switch", { name }).click();
-      await expect(sheet.getByRole("switch", { name })).toHaveAttribute("aria-checked", "true");
+    for (const name of ["Month", "Cards & debt", "12-month trend", "VICTVS outlook"]) {
+      await sheet.getByRole("switch", { name, exact: true }).click();
+      await expect(sheet.getByRole("switch", { name, exact: true })).toHaveAttribute("aria-checked", "true");
     }
     await page.keyboard.press("Escape");
     expect(await headings(page)).toEqual([
+      "Needs attention",
       "Coming up",
       "Accounts",
       "Budgets",
       "Recent activity",
-      "This month",
-      "Card statements",
+      "Month",
+      "Cards & debt",
       "12-month trend",
-      "Debts",
-      "Fixed costs",
       "VICTVS outlook",
     ]);
     await expect(page.locator('[data-statement="Bonus Card"]')).toBeVisible();
     // their figures blur with the rest
     await hero(page).getByRole("button", { name: "Hide amounts" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-hide-amounts", "on");
-    for (const id of ["this-month", "card-statements", "debt", "commitments"]) {
+    for (const id of ["month", "cards-debt"]) {
       const figure = page.locator(`[data-optional-card=${id}] [data-amount]`).first();
       await expect(figure).toHaveCSS("filter", /blur/);
     }
-    expect((await store(page)).settings.dashboardLayout).toBeNull();
+    const saved = (await store(page)).settings.dashboardLayout as { profiles?: { tablet?: { shown: string[] } } } | null;
+    expect(saved?.profiles?.tablet?.shown).toEqual(expect.arrayContaining(["month", "cards-debt", "trend", "victvs-outlook"]));
   });
 
-  test("Settings → Dashboard holds the same editor, labelled for this phone", async ({ page }) => {
+  test("Settings → Dashboard holds the same editor, labelled as the tablet & phone layout", async ({ page }) => {
     await enterPocket(page);
     await page.goto("/settings?tab=dashboard");
-    await expect(page.getByRole("heading", { name: "Pocket Home · this phone" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Pocket Home · tablet & phone layout" })).toBeVisible({ timeout: 15_000 });
     await expect(page.locator("[data-home-editor]").getByRole("switch", { name: "Coming up" })).toBeVisible();
   });
 
   test("keeps its shape under the Contrast skin", async ({ page }) => {
     await enterPocket(page, { style: "contrast" });
     await expect(page.locator("html")).toHaveAttribute("data-skin", "contrast");
-    expect(await comingUpRows(page).count()).toBeGreaterThanOrEqual(4);
-    expect(await bottomOf(comingUpRows(page).nth(3))).toBeLessThanOrEqual(844 - TAB_BAR);
+    await expect(attention(page).locator('[data-reminder="overdue"]')).toHaveCount(2);
+    expect(await comingUpRows(page).count()).toBeGreaterThanOrEqual(2);
+    expect(await bottomOf(comingUpRows(page).first())).toBeLessThanOrEqual(844 - TAB_BAR);
     await page.screenshot({ path: `${SHOTS}/pocket-home-contrast-light.png` });
   });
 
@@ -368,7 +375,8 @@ test.describe("Pocket home", () => {
     await enterPocket(page, { locale: "tr" });
     await expect(page.getByRole("heading", { level: 2, name: "Yaklaşanlar" })).toBeVisible();
     await expect(page.getByText(/^Önümüzdeki 7 gün · /)).toBeVisible();
-    await expect(comingUpRows(page).filter({ hasText: "Bonus Card" })).toContainText("Toplam borç ₺90.220,30");
+    await expect(attention(page)).toContainText("Bonus Card");
+    await expect(attention(page).getByRole("button", { name: "Ödemeyi kaydet" })).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/pocket-home-tr-light.png` });
   });
 });

@@ -5,8 +5,7 @@ import { Currency } from "@/lib/domain/currencies";
 import { convert, UsdPerMap } from "@/lib/domain/fx";
 import { addDays } from "@/lib/domain/recurrence";
 import { dashboardAccountRows } from "../dashboardAccounts";
-import { CardPartId } from "../dashboardCards";
-import { CardId } from "../dashboardLayout";
+import { CARD_IDS, CardId, cardSpec, ProfileLayout } from "../dashboardLayout";
 import { ComingUpItem } from "./attention";
 import { isTransferLanding } from "./dayGroups";
 import { POCKET_KEYS } from "./prefs";
@@ -18,7 +17,9 @@ import { POCKET_KEYS } from "./prefs";
  * Sections (below the hero, which never moves or hides):
  * - SECTION_IDS, the default order: Coming up, Accounts, Budgets, Recent
  *   activity; then Monthly flow, Goals and Gold, and the dashboards'
- *   optional cards (SECTION_CARD), hidden.
+ *   optional cards, hidden. These are a phone's own sections from before
+ *   Home followed the tablet & phone layout; SECTION_CARD and
+ *   profileFromSections read them as that layout's cards.
  * - decodeSections(saved) / encodeSections(entries): one list of ids, hidden
  *   ones marked with a leading "!" (["comingUp", "!recent", …]), the same
  *   contract as navEntries in components/shell.nav.ts: unknown ids and
@@ -73,20 +74,60 @@ export const SECTION_IDS = [
 export type SectionId = (typeof SECTION_IDS)[number];
 
 /**
- * The sections that are one of the dashboards' optional cards, drawn by the
- * same component (components/dashboardCards.tsx). Only the components are
- * shared: which sections show stays on the phone.
+ * The dashboard card each of Home's old sections stood for. Home is the
+ * tablet & phone layout's cards now (lib/ui/dashboardGrid.ts); a phone that
+ * kept its own sections before shows them, read as these cards, until that
+ * layout is first arranged (profileFromSections).
  */
-export const SECTION_CARD = {
-  thisMonth: "this-month",
-  statements: "card-statements",
+export const SECTION_CARD: Readonly<Record<SectionId, CardId>> = {
+  comingUp: "upcoming",
+  accounts: "accounts",
+  budgets: "budgets",
+  recent: "recent",
+  flow: "monthly-flow",
+  goals: "goals",
+  gold: "gold-lens",
+  thisMonth: "month",
+  statements: "cards-debt",
   trend: "trend",
-  debt: "debt",
-  commitments: "commitments",
+  debt: "cards-debt",
+  // Fixed costs became a line of Upcoming, which Coming up already is
+  commitments: "upcoming",
   victvsOutlook: "victvs-outlook",
-  monthTop: "month-top",
-  monthStatements: "month-statements",
-} as const satisfies Partial<Record<SectionId, CardId | CardPartId>>;
+  monthTop: "month",
+  monthStatements: "month",
+};
+
+/**
+ * The tablet & phone layout as a phone's own Home sections had it: the
+ * cards those sections stood for in their order, each on if any section for
+ * it showed and off if every one was hidden, after the cards that lead
+ * (Needs attention) and the headline (Home's hero), with every other card
+ * after them, off. `base` lends its sizes. A layout read, not written: Home
+ * draws it, and the first change in Customise Home saves it.
+ */
+export function profileFromSections(entries: readonly SectionEntry[], base: ProfileLayout): ProfileLayout {
+  const order: CardId[] = [];
+  const on = new Set<CardId>(CARD_IDS.filter((id) => cardSpec(id).lead));
+  for (const { id, hidden } of entries) {
+    const card = SECTION_CARD[id];
+    // Fixed costs on its own doesn't put Upcoming on the phone
+    if (!hidden && id !== "commitments") on.add(card);
+    if (!order.includes(card)) order.push(card);
+  }
+  // what leads, then the headline (Home's hero), as on the dashboard
+  const head = CARD_IDS.filter((id) => cardSpec(id).lead || cardSpec(id).always === "v2");
+  const rest = CARD_IDS.filter((id) => !head.includes(id) && !order.includes(id));
+  const full = [...head, ...order.filter((id) => !head.includes(id)), ...rest];
+  // the headline is the hero, and its figures are the headline's: neither is a section
+  const section = (id: CardId) => !cardSpec(id).grid.stat && cardSpec(id).always !== "v2";
+  return {
+    order: full,
+    shown: full.filter((id) => section(id) && on.has(id)),
+    hidden: full.filter((id) => section(id) && !on.has(id)),
+    sizes: base.sizes,
+  };
+}
 
 /** The device key Home's order and hidden sections live under. */
 export const HOME_SECTIONS_KEY = POCKET_KEYS.home;

@@ -205,7 +205,7 @@ export function PendingConversions({ className = "", bare = false }: { className
                 account: p.to.name,
               })}
             </span>
-            <Button variant="primary" onClick={() => setOpen(p.row)}>
+            <Button variant="primary" onClick={() => setOpen(p.row)} className={bare ? "pocket:min-h-11" : undefined}>
               {t("converted.record")}
             </Button>
           </li>

@@ -9,12 +9,11 @@ import { ComingUpItem, statementFigure, StatementFigure } from "./pocket/attenti
 import { loanHref } from "./portfolioUrl";
 
 /**
- * The parts the merged dashboard cards are made of (Month: month-top,
- * month-statements, this-month; Cards & debt: card-statements, debt;
- * Recent: changes; Upcoming's fixed costs: commitments), each drawable on
- * its own by OptionalCard, the way Pocket's Home shows them.
+ * The parts of the merged dashboard cards OptionalCard also draws on their
+ * own, as Pocket's Home shows them: Upcoming's fixed costs (commitments) and
+ * Recent's edits (changes).
  */
-export type CardPartId = "this-month" | "card-statements" | "debt" | "commitments" | "changes" | "month-top" | "month-statements";
+export type CardPartId = "commitments" | "changes";
 
 /**
  * The arithmetic behind the dashboards' optional cards (off until turned on
