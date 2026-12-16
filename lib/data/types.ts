@@ -378,6 +378,22 @@ export interface DashboardLayout {
   monthVictvs?: boolean;
   /** Month in & out counts money borrowed that month as income; off unless turned on */
   monthBorrowed?: boolean;
+  /**
+   * The grid dashboard's arrangements (the version-2 styles), one for a wide
+   * screen and one for a tablet or phone; a profile that's absent follows
+   * order, hidden and shown above until it's first changed.
+   */
+  profiles?: Partial<Record<"desktop" | "tablet", DashboardProfile>>;
+}
+
+/** One screen's arrangement of the grid dashboard (lib/ui/dashboardGrid.ts). */
+export interface DashboardProfile {
+  /** every card id, in order */
+  order: string[];
+  hidden: string[];
+  shown: string[];
+  /** a card's width in twelfths and its height preset; absent, its default */
+  sizes: Record<string, { w: number; h: string }>;
 }
 
 /** Which accounts the dashboards list. Hiding one tidies the lists; every total still counts it. */
