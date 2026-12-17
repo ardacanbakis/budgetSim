@@ -77,9 +77,10 @@ export interface GridCard {
 
 // tiles stay where they are while one is dragged and the drop target lights
 // up, as on Classic: cards sliding round each other read as a jumble
-const stayPut: SortingStrategy = () => null;
+export const stayPut: SortingStrategy = () => null;
 
-const underPointer: CollisionDetection = (args) => {
+/** The card under the pointer, else the nearest to it: what a drop lands on. */
+export const underPointer: CollisionDetection = (args) => {
   const within = pointerWithin(args);
   if (within.length > 0) return within;
   const p = args.pointerCoordinates;

@@ -34,8 +34,9 @@ import { DataCheckCard } from "@/components/dataCheck";
 import { FixFileCard } from "@/components/fixFile";
 import { PaymentRemindersCard } from "@/components/paymentReminders";
 import { HistoryCard } from "@/components/history";
+import { GuideCard } from "@/components/settingsGuide";
 
-const SETTINGS_TABS = ["preferences", "dashboard", "categories", "victvs", "data", "check", "history", "account"] as const;
+const SETTINGS_TABS = ["preferences", "dashboard", "categories", "victvs", "data", "check", "history", "account", "guide"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 const isSettingsTab = (v: string | null): v is SettingsTab => v != null && (SETTINGS_TABS as readonly string[]).includes(v);
 /** the last tab open, for a visit to /settings without ?tab= */
@@ -49,6 +50,7 @@ const TAB_ICON: Record<SettingsTab, string> = {
   check: "🩺",
   history: "🕘",
   account: "👤",
+  guide: "?",
 };
 /** the side nav's grouping of the tabs, in SETTINGS_TABS order */
 const TAB_GROUPS: { key: string; tabs: SettingsTab[] }[] = [
@@ -56,6 +58,7 @@ const TAB_GROUPS: { key: string; tabs: SettingsTab[] }[] = [
   { key: "budgeting", tabs: ["categories", "victvs"] },
   { key: "data", tabs: ["data", "check", "history"] },
   { key: "account", tabs: ["account"] },
+  { key: "help", tabs: ["guide"] },
 ];
 
 export default function SettingsPage() {
@@ -144,7 +147,8 @@ function SettingsScreen() {
   const tabLabel = (v: SettingsTab) => t(v === "dashboard" ? "dashboard.settingsTab" : `settings.tab_${v}`);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    // the dashboard's layout editor draws a wide screen's grid beside its panel, so that tab gets more room
+    <div className={`mx-auto space-y-4 ${tab === "dashboard" ? "max-w-7xl" : "max-w-5xl"}`}>
       <div>
         <h1 className="text-xl font-bold">{t("settings.title")}</h1>
         <p className="text-sm text-zinc-500">{t("settings.subtitle")}</p>
@@ -215,6 +219,8 @@ function SettingsScreen() {
           <SidebarOrderCard />
         </>
       ) : null}
+
+      {tab === "guide" ? <GuideCard /> : null}
 
       {tab === "dashboard" ? (
         <>

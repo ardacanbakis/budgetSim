@@ -83,7 +83,8 @@ test("its options choose what it lists, and say so when all is clear", async ({ 
 
   // and with "leave while clear", it leaves
   await page.goto("/settings?tab=dashboard");
-  await page.getByRole("checkbox", { name: /Leave the dashboard while there's nothing to do/ }).check();
+  await page.locator("[data-grid-preview]").getByRole("button", { name: /^Needs attention, / }).click();
+  await page.locator('[data-inspector="attention"]').getByRole("checkbox", { name: /Leave the dashboard while there's nothing to do/ }).check();
   await page.goto("/");
   await expect(page.getByText(/Net worth · USD/)).toBeVisible({ timeout: 15_000 });
   await expect(attention(page)).toHaveCount(0);

@@ -29,6 +29,7 @@ import * as assets from "./assets";
 import * as goldSale from "./goldSale";
 import * as grid from "./grid";
 import * as attention from "./attention";
+import * as guide from "./guide";
 
 export const en = {
   common: {
@@ -581,6 +582,7 @@ export const en = {
   goldSale: goldSale.en,
   grid: grid.en,
   attention: attention.en,
+  guide: guide.en,
   monthly: monthly.en,
   debts: debts.en,
   fixfile: fixFile.en,
@@ -1276,10 +1278,12 @@ export const en = {
     tab_check: "Data check",
     tab_history: "History",
     tab_account: "Account",
+    tab_guide: "How to use",
     group_general: "General",
     group_budgeting: "Budgeting",
     group_data: "Data",
     group_account: "Account",
+    group_help: "Help",
     viewPanels: "Panels",
     viewCompact: "Compact",
     sidebar: "Sidebar",
@@ -1885,6 +1889,7 @@ export const tr: Dictionary = {
   goldSale: goldSale.tr,
   grid: grid.tr,
   attention: attention.tr,
+  guide: guide.tr,
   monthly: monthly.tr,
   debts: debts.tr,
   fixfile: fixFile.tr,
@@ -2580,10 +2585,12 @@ export const tr: Dictionary = {
     tab_check: "Veri kontrolü",
     tab_history: "Geçmiş",
     tab_account: "Hesap",
+    tab_guide: "Nasıl kullanılır",
     group_general: "Genel",
     group_budgeting: "Bütçeleme",
     group_data: "Veri",
     group_account: "Hesap",
+    group_help: "Yardım",
     viewPanels: "Paneller",
     viewCompact: "Sıkışık",
     sidebar: "Menü",
