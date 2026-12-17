@@ -29,6 +29,7 @@ async function enterPocket(page: Page) {
 }
 
 const tab = (page: Page, name: RegExp) => page.getByRole("tab", { name });
+const NEXT12 = /^next 12 months$|^önümüzdeki 12 ay$/i;
 const FORECAST = /^forecast$|^tahmin$/i;
 const EVIM = /^evim sistemi$/i;
 const LOAN = /^loan simulator$|^kredi simülatörü$/i;
@@ -45,9 +46,10 @@ test.describe("Plan", () => {
     await expect(sidebar.locator('a[href="/savings"]')).toHaveCount(0);
     await expect(sidebar.locator('a[href="/planner"]')).toHaveText(/Plan/);
 
+    // Plan opens on Next 12 months (the Timeline)
     await page.goto("/planner");
     await expect(page.getByRole("heading", { name: /^plan$/i })).toBeVisible();
-    await expect(tab(page, FORECAST)).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, NEXT12)).toHaveAttribute("aria-selected", "true");
     await tab(page, EVIM).click();
     await expect(page).toHaveURL(/\/planner\?tab=evim$/);
     await expect(tab(page, EVIM)).toHaveAttribute("aria-selected", "true");
@@ -60,7 +62,7 @@ test.describe("Plan", () => {
 
     // and from there the tabs still switch
     await tab(page, FORECAST).click();
-    await expect(page).toHaveURL(/\/planner$/);
+    await expect(page).toHaveURL(/\/planner\?tab=forecast$/);
     await expect(tab(page, FORECAST)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("button", { name: /new scenario/i })).toBeVisible();
     await tab(page, EVIM).click();
@@ -72,18 +74,18 @@ test.describe("Plan", () => {
     await expect(tab(page, EVIM)).toHaveAttribute("aria-selected", "true");
     await sidebar.locator('a[href="/planner"]').click();
     await expect(page).toHaveURL(/\/planner$/);
-    await expect(tab(page, FORECAST)).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, NEXT12)).toHaveAttribute("aria-selected", "true");
     await page.goto("/savings");
     await sidebar.locator('a[href="/accounts"]').click();
     await expect(page).toHaveURL(/\/accounts$/);
     await sidebar.locator('a[href="/planner"]').click();
     await expect(page).toHaveURL(/\/planner$/);
-    await expect(tab(page, FORECAST)).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, NEXT12)).toHaveAttribute("aria-selected", "true");
   });
 
   test("the forecast's Evim sistemi card opens the tab, and the quick jump finds it", async ({ page }) => {
     await enterDemo(page);
-    await page.goto("/planner");
+    await page.goto("/planner?tab=forecast");
     await page.getByRole("link", { name: /Open Evim sistemi/ }).first().click();
     await expect(page).toHaveURL(/\/planner\?tab=evim$/);
     await expect(tab(page, EVIM)).toHaveAttribute("aria-selected", "true");
@@ -100,11 +102,17 @@ test.describe("Plan", () => {
 
   test("in Pocket the tabs switch on a phone, and the old address lands on Evim", async ({ page }) => {
     await enterPocket(page);
-    // the forecast has its own phone screen and no tab strip
-    // (components/pocket/plan.tsx, covered in e2e/pocket-desk.spec.ts)
+    // Next 12 months and the forecast are phone screens, under a two-way
+    // picker rather than the tab strip (components/pocket/plan.tsx, covered
+    // in e2e/pocket-desk.spec.ts and e2e/pocket-timeline.spec.ts)
+    const picker = page.getByRole("group", { name: "Plan" });
     await page.goto("/planner");
-    await expect(page.getByRole("heading", { level: 1, name: "Forecast" })).toBeVisible();
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Plan" })).toBeVisible();
+    await expect(picker.getByRole("button", { name: NEXT12 })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tablist", { name: "Plan" })).toHaveCount(0);
+    await page.goto("/planner?tab=forecast");
+    await expect(picker.getByRole("button", { name: FORECAST })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tablist", { name: "Plan" })).toHaveCount(0);
 
     // the other two tabs are the desk page on a phone, strip and all
     await page.goto("/planner?tab=evim");
@@ -124,8 +132,9 @@ test.describe("Plan", () => {
 
     // and the Forecast tab leaves the desk page for the phone screen
     await tab(page, FORECAST).click();
-    await expect(page).toHaveURL(/\/planner$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Forecast" })).toBeVisible();
+    await expect(page).toHaveURL(/\/planner\?tab=forecast$/);
+    await expect(picker.getByRole("button", { name: FORECAST })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tablist", { name: "Plan" })).toHaveCount(0);
   });
 });
 

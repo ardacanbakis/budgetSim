@@ -37,11 +37,17 @@ export function spanBetween(aMs: number, bMs: number): Span {
 /**
  * How a timer's span is shown: split into days, hours, minutes and seconds,
  * or all of it in one unit ("10,268.73 hours", "36,967,452 seconds").
+ *
+ * Years and months are calendar units, not a fixed length: 15 Jan → 15 Mar is
+ * exactly 2.00 months whatever February held, and the part of a month or year
+ * still running counts as the share of that month or year gone by
+ * (calendarTotal).
  */
-export const TIMER_UNITS = ["parts", "weeks", "days", "hours", "minutes", "seconds"] as const;
+export const TIMER_UNITS = ["parts", "years", "months", "weeks", "days", "hours", "minutes", "seconds"] as const;
 export type TimerUnit = (typeof TIMER_UNITS)[number];
+export type TotalUnit = Exclude<TimerUnit, "parts">;
 
-const UNIT_MS: Record<Exclude<TimerUnit, "parts">, number> = {
+const UNIT_MS: Record<Exclude<TotalUnit, "years" | "months">, number> = {
   weeks: 7 * DAY,
   days: DAY,
   hours: HOUR,
@@ -50,7 +56,7 @@ const UNIT_MS: Record<Exclude<TimerUnit, "parts">, number> = {
 };
 
 /** Decimals a total is shown to: two for the big units, whole minutes and seconds. */
-export function unitDecimals(unit: Exclude<TimerUnit, "parts">): number {
+export function unitDecimals(unit: TotalUnit): number {
   return unit === "minutes" || unit === "seconds" ? 0 : 2;
 }
 
@@ -59,10 +65,45 @@ export function unitDecimals(unit: Exclude<TimerUnit, "parts">): number {
  * up) to the decimals it's shown to, so a total only reads 1.00 day once a
  * full day has gone by.
  */
-export function totalIn(unit: Exclude<TimerUnit, "parts">, aMs: number, bMs: number): number {
+export function totalIn(unit: TotalUnit, aMs: number, bMs: number): number {
   const scale = 10 ** unitDecimals(unit);
   const wholeSeconds = Math.floor(Math.abs(bMs - aMs) / SECOND) * SECOND;
-  return Math.floor((wholeSeconds / UNIT_MS[unit]) * scale) / scale;
+  const total =
+    unit === "years" || unit === "months"
+      ? calendarTotal(unit === "years" ? 12 : 1, Math.min(aMs, bMs), Math.min(aMs, bMs) + wholeSeconds)
+      : wholeSeconds / UNIT_MS[unit];
+  // a hair under the scale, so 2.9999999 from float division still reads 3.00 and never 2.99
+  return Math.floor(total * scale + 1e-9) / scale;
+}
+
+/**
+ * `from` moved `n` months on by the local calendar, at the same time of day.
+ * A month too short for the day lands on its last day (31 Jan + 1 → 28 Feb).
+ */
+function addCalendarMonths(from: Date, n: number): Date {
+  const d = new Date(from);
+  const day = from.getDate();
+  d.setDate(1);
+  d.setMonth(from.getMonth() + n);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return d;
+}
+
+/**
+ * From one instant to a later one, in steps of `step` calendar months (1 for
+ * months, 12 for years): the whole steps, plus the share of the step still
+ * running that has gone by.
+ */
+function calendarTotal(step: number, fromMs: number, toMs: number): number {
+  const from = new Date(fromMs);
+  const to = new Date(toMs);
+  let whole = Math.floor(((to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth())) / step);
+  while (whole > 0 && addCalendarMonths(from, whole * step).getTime() > toMs) whole -= 1;
+  while (addCalendarMonths(from, (whole + 1) * step).getTime() <= toMs) whole += 1;
+  const start = addCalendarMonths(from, whole * step).getTime();
+  const end = addCalendarMonths(from, (whole + 1) * step).getTime();
+  return whole + (toMs - start) / (end - start);
 }
 
 export type TimerPhase =
@@ -100,15 +141,7 @@ export function calendarSpan(fromMs: number, toMs: number): { years: number; mon
   const from = new Date(fromMs);
   const to = new Date(toMs);
   let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-  const stepped = (n: number) => {
-    const d = new Date(from);
-    const day = from.getDate();
-    d.setDate(1);
-    d.setMonth(from.getMonth() + n);
-    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    d.setDate(Math.min(day, last));
-    return d;
-  };
+  const stepped = (n: number) => addCalendarMonths(from, n);
   if (stepped(months).getTime() > toMs) months -= 1;
   const anchor = stepped(months);
   // whole days by the calendar, so a daylight-saving change doesn't cost one

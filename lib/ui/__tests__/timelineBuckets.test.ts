@@ -175,10 +175,10 @@ describe("parseTab", () => {
 });
 
 describe("timelineHref", () => {
-  it("is Reports' first report, for every account or one", () => {
-    expect(timelineHref()).toBe("/reports?tab=timeline");
-    expect(timelineHref(null)).toBe("/reports?tab=timeline");
-    expect(timelineHref("a b")).toBe("/reports?tab=timeline&account=a%20b");
+  it("is Plan's first tab, for every account or one", () => {
+    expect(timelineHref()).toBe("/planner");
+    expect(timelineHref(null)).toBe("/planner");
+    expect(timelineHref("a b")).toBe("/planner?account=a%20b");
   });
 });
 

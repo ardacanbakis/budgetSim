@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode, useMemo, useRef, useState } from "react";
+import { Bar as ChartBar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
 import { Money } from "@/components/pocket/kit";
 import { useTxLookup } from "@/components/pocket/dayList";
@@ -129,6 +130,8 @@ export function MonthlyTab({ tabs, heading = true }: { tabs: ReactNode; heading?
           }
         />
         <p className={`${muted} px-[var(--ui-card-pad-x)] pt-2`}>{t("monthly.tableHint")}</p>
+        {/* the same months as a chart: a bar opens its month, later months are planned */}
+        <MonthlyChart months={months} display={display} onOpen={(m) => open(m, true)} />
         <div className="overflow-x-auto">
           <table className="w-full text-sm tabular-nums" data-monthly-table>
             <thead>
@@ -163,6 +166,7 @@ export function MonthlyTab({ tabs, heading = true }: { tabs: ReactNode; heading?
                   <tr
                     key={m.month}
                     data-month={m.month}
+                    data-month-figures={`${m.income.toFixed(2)}|${m.expense.toFixed(2)}`}
                     aria-selected={on}
                     onClick={() => open(m.month, true)}
                     className={`cursor-pointer border-b border-[var(--edge-soft)] text-right last:border-0 hover:bg-[var(--edge-soft)] ${
@@ -620,5 +624,61 @@ function CardRow({ card, display, lookup }: { card: MonthlyCard; display: Curren
         </div>
       </div>
     </details>
+  );
+}
+
+const tooltipStyle = {
+  backgroundColor: "var(--viz-tooltip-bg)",
+  border: "1px solid var(--viz-grid)",
+  borderRadius: 8,
+  fontSize: 12,
+};
+
+/**
+ * The table's months as bars, income against everything that goes out (card
+ * payments included): what Cash flow drew, from the same months. A month
+ * still ahead is fainter, being what's planned and the statements expected;
+ * a bar opens its month below.
+ */
+function MonthlyChart({ months, display, onOpen }: { months: MonthlyMonth[]; display: Currency; onOpen: (month: string) => void }) {
+  const { t, locale } = useI18n();
+  const data = months.map((m) => ({ month: m.month, label: shortMonth(m.month, locale), income: m.income, expense: m.expense, ahead: m.when === "future" }));
+  const fade = (ahead: boolean) => (ahead ? 0.4 : 1);
+  return (
+    <div className="h-56 px-2 pt-3" data-monthly-chart={months.length}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart
+          data={data}
+          margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
+          barGap={1}
+          onClick={(e) => {
+            const month = (e as { activePayload?: { payload?: { month?: string } }[] } | null)?.activePayload?.[0]?.payload?.month;
+            if (month) onOpen(month);
+          }}
+        >
+          <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} interval="preserveStartEnd" />
+          <YAxis
+            tick={{ fontSize: 10, fill: "var(--viz-muted)" }}
+            tickLine={false}
+            axisLine={false}
+            width={56}
+            tickFormatter={(v: number) => Intl.NumberFormat(locale, { notation: "compact" }).format(v)}
+          />
+          <Tooltip contentStyle={tooltipStyle} formatter={(v) => formatAmount(Number(v), display, locale)} cursor={{ fill: "var(--viz-grid)", opacity: 0.4 }} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <ChartBar dataKey="income" name={t("monthly.income")} fill="var(--viz-series-1)" radius={[3, 3, 0, 0]} maxBarSize={14} className="cursor-pointer">
+            {data.map((d) => (
+              <Cell key={d.month} fillOpacity={fade(d.ahead)} />
+            ))}
+          </ChartBar>
+          <ChartBar dataKey="expense" name={t("monthly.expense")} fill="var(--viz-series-2)" radius={[3, 3, 0, 0]} maxBarSize={14} className="cursor-pointer">
+            {data.map((d) => (
+              <Cell key={d.month} fillOpacity={fade(d.ahead)} />
+            ))}
+          </ChartBar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }

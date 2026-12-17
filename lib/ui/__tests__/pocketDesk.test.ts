@@ -87,7 +87,8 @@ describe("desk pages in Pocket", () => {
     // between 640px and Pocket's 768px a stack-sm table is a real table, and a
     // row turned into a grid there would scramble it
     const tables = sources.flatMap(({ file, text }) => stackTables(text).map((classes) => ({ file, classes })));
-    expect(tables.length).toBe(5);
+    // four since Cash flow's month-by-month table went into Reports → Monthly
+    expect(tables.length).toBe(4);
     for (const { file, classes } of tables) {
       for (const token of classes.filter((c) => c.startsWith("pocket:"))) {
         expect(splitVariants(token).slice(0, 2), `${file}: ${token}`).toEqual(["pocket", "max-sm"]);

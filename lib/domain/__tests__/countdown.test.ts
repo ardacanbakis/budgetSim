@@ -111,3 +111,28 @@ describe("totalIn", () => {
     expect(totalIn("minutes", 0, 59_999)).toBe(0);
   });
 });
+
+describe("totalIn by the calendar", () => {
+  it("counts whole months by the calendar, whatever a month's length", () => {
+    // February is 28 days, March 31: both whole months
+    expect(totalIn("months", at("2026-01-15T00:00:00"), at("2026-03-15T00:00:00"))).toBe(2);
+    expect(totalIn("months", at("2026-03-15T09:30:00"), at("2026-01-15T09:30:00"))).toBe(2);
+  });
+
+  it("adds the share of the month still running", () => {
+    // 1 Feb → 15 Feb is 14 of February's 28 days
+    expect(totalIn("months", at("2026-01-01T00:00:00"), at("2026-02-15T00:00:00"))).toBe(1.5);
+    // a day short of a month is not yet one
+    expect(totalIn("months", at("2026-04-10T00:00:00"), at("2026-05-09T23:59:59"))).toBe(0.99);
+  });
+
+  it("lands a month too short for the day on its last day", () => {
+    expect(totalIn("months", at("2026-01-31T00:00:00"), at("2026-02-28T00:00:00"))).toBe(1);
+  });
+
+  it("counts years the same way, a leap day included", () => {
+    expect(totalIn("years", at("2020-02-29T00:00:00"), at("2026-02-28T00:00:00"))).toBe(6);
+    expect(totalIn("years", at("2024-06-01T00:00:00"), at("2026-12-01T00:00:00"))).toBe(2.5);
+    expect(totalIn("years", at("2026-01-01T00:00:00"), at("2026-12-31T00:00:00"))).toBe(0.99);
+  });
+});

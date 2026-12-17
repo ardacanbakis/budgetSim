@@ -49,7 +49,7 @@ const TimelineChart = dynamic(() => import("@/components/timelineChart"), {
 });
 
 /**
- * Pocket's Timeline (/reports?tab=timeline): what happened and what is
+ * Pocket's Timeline (Plan's first tab, /planner): what happened and what is
  * planned on one axis, earliest at the top, from lib/domain/timeline.ts.
  *
  * 1. "Lowest point ahead": one line per cash account with anything planned

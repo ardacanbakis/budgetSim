@@ -77,13 +77,13 @@ test("edit a month on the VICTVS page: your figure everywhere, kept, then revert
   await page.screenshot({ path: `${SHOTS}/forecast-edit-victvs-1280.png`, fullPage: true });
 
   // the Planner's card is the same forecast
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   const plannerRow = forecastRow(page, month);
   await expect(plannerRow).toContainText("Your figure", { timeout: 15_000 });
   await expect(plannerRow.locator("[data-own-figure]")).toHaveText("$1,250.50");
 
   // and so is the Timeline's expected payout for the month it lands in
-  await page.goto("/reports?tab=timeline");
+  await page.goto("/planner");
   const payout = page.locator(`[data-expected="victvs:${lands}"]`);
   await expect(payout).toContainText("VICTVS · expected ~$1,251", { timeout: 15_000 });
 
@@ -97,7 +97,7 @@ test("edit a month on the VICTVS page: your figure everywhere, kept, then revert
   await expect(forecastRow(page, month)).not.toHaveAttribute("data-edited");
   await expect(forecastRow(page, month).locator("[data-amount]").first()).toHaveText(original);
   await expect(page.locator("[data-victvs-forecast]")).not.toContainText("Months with your own figure");
-  await page.goto("/reports?tab=timeline");
+  await page.goto("/planner");
   await expect(page.locator(`[data-expected="victvs:${lands}"]`)).toContainText(`VICTVS · expected ~$${Math.round(Number(originalFigure.replace(/[$,]/g, "")))}`, {
     timeout: 15_000,
   });
@@ -105,7 +105,7 @@ test("edit a month on the VICTVS page: your figure everywhere, kept, then revert
 
 test("the Planner's card edits too, and Revert all clears every month", async ({ page }) => {
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   const card = page.locator("[data-victvs-forecast]");
   await expect(card).toBeVisible({ timeout: 15_000 });
   for (const [n, figure] of [

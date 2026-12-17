@@ -65,7 +65,7 @@ test("Pocket's VICTVS shows the forecast under the unpaid total", async ({ page 
 
 test("the Planner can plan VICTVS from the forecast", async ({ page }) => {
   await enterDemo(page);
-  await page.goto("/planner");
+  await page.goto("/planner?tab=forecast");
   const toggle = page.getByRole("checkbox", { name: /Include the VICTVS forecast/ });
   await expect(toggle).toBeVisible({ timeout: 15_000 });
   await expect(toggle).not.toBeChecked();

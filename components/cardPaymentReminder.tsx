@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Button, Field, Input, Modal, Select } from "@/components/ui";
 import { useRepo } from "@/lib/data/provider";
 import { KEYS, useAccounts, useAppMutation, useRates } from "@/lib/data/queries";
@@ -16,17 +16,54 @@ import { useFormatDate } from "@/lib/useFormatDate";
 import { useOpeningNudge } from "@/components/paymentReminders";
 
 // snoozed for the day: it asks again tomorrow (the payment day itself, or while it's late)
-const dismissKey = (r: CardPaymentReminder) => `cc-pay-dismissed-${r.account.id}-${r.month}-${todayISO()}`;
+export const dismissKey = (r: CardPaymentReminder) => `cc-pay-dismissed-${r.account.id}-${r.month}-${todayISO()}`;
 
-const billKey = (b: BillReminder) => `bill-dismissed-${b.tx.id}-${todayISO()}`;
+export const billKey = (b: BillReminder) => `bill-dismissed-${b.tx.id}-${todayISO()}`;
 
-const isSnoozed = (key: string) => {
+export const isSnoozed = (key: string) => {
   try {
     return typeof window !== "undefined" && window.localStorage.getItem(key) != null;
   } catch {
     return false;
   }
 };
+
+// Every reader of the snoozes (these reminders, the dashboard's Needs
+// attention card, the header's notice) re-reads them when one is snoozed, so
+// "Not now" in one place takes the item away everywhere at once.
+const snoozeListeners = new Set<() => void>();
+let snoozeVersion = 0;
+
+function subscribeSnoozes(listener: () => void): () => void {
+  snoozeListeners.add(listener);
+  return () => {
+    snoozeListeners.delete(listener);
+  };
+}
+
+/** "Not now": this item stays away on this device until tomorrow. */
+export function snooze(key: string): void {
+  try {
+    window.localStorage.setItem(key, "1");
+  } catch {
+    // storage blocked: it just stays up
+  }
+  snoozeVersion += 1;
+  for (const listener of snoozeListeners) listener();
+}
+
+/** The reminders and bills not snoozed today, re-read whenever one is snoozed. */
+export function useUnsnoozed(reminders: CardPaymentReminder[], bills: BillReminder[]) {
+  const version = useSyncExternalStore(subscribeSnoozes, () => snoozeVersion, () => 0);
+  return useMemo(() => {
+    // read again after every snooze: localStorage can't tell React it changed
+    void version;
+    return {
+      reminders: reminders.filter((r) => !isSnoozed(dismissKey(r))),
+      bills: bills.filter((b) => !isSnoozed(billKey(b))),
+    };
+  }, [reminders, bills, version]);
+}
 
 /**
  * Also where the opening nudge fires (useOpeningNudge): this is the one
@@ -42,7 +79,16 @@ const isSnoozed = (key: string) => {
  * device. Loan installments and bills (billReminders) get the same banner on
  * the same days, above the cards, with "Mark paid" completing the row.
  */
-export function CardPaymentReminders({ reminders, bills = [] }: { reminders: CardPaymentReminder[]; bills?: BillReminder[] }) {
+export function CardPaymentReminders({
+  reminders,
+  bills = [],
+  variant = "banners",
+}: {
+  reminders: CardPaymentReminder[];
+  bills?: BillReminder[];
+  /** banners: a coloured box each, above a page; rows: lines of a list, inside the Needs attention card */
+  variant?: "banners" | "rows";
+}) {
   const { t, locale } = useI18n();
   const fmtDate = useFormatDate();
   const repo = useRepo();
@@ -51,7 +97,6 @@ export function CardPaymentReminders({ reminders, bills = [] }: { reminders: Car
   // a notification on opening, for whoever asked for one (off by default)
   const due = reminders.length + bills.length;
   useOpeningNudge(due, t("reminders.nudge", { count: due }));
-  const [dismissTick, setDismissTick] = useState(0);
   const [paying, setPaying] = useState<CardPaymentReminder | null>(null);
   const [fromId, setFromId] = useState("");
   const [amount, setAmount] = useState("");
@@ -69,19 +114,8 @@ export function CardPaymentReminders({ reminders, bills = [] }: { reminders: Car
     [KEYS.transactions, KEYS.accounts],
   );
 
-  // dismissTick only forces re-evaluation after a snooze
-  void dismissTick;
-  const visible = reminders.filter((r) => !isSnoozed(dismissKey(r)));
-  const visibleBills = bills.filter((b) => !isSnoozed(billKey(b)));
+  const { reminders: visible, bills: visibleBills } = useUnsnoozed(reminders, bills);
   if (visible.length === 0 && visibleBills.length === 0) return null;
-  const snooze = (key: string) => {
-    try {
-      window.localStorage.setItem(key, "1");
-    } catch {
-      // storage blocked: it just stays up
-    }
-    setDismissTick((n) => n + 1);
-  };
 
   const active = (accounts.data ?? []).filter((a) => !a.archived && a.kind !== "credit_card");
   const payment = paying ?? visible[0] ?? null;
@@ -100,21 +134,37 @@ export function CardPaymentReminders({ reminders, bills = [] }: { reminders: Car
     today: "purchases.billReminderToday",
     overdue: "purchases.billReminderOverdue",
   } as const;
+  const rows = variant === "rows";
+  // a line of a Pocket section: buttons as tall as a finger needs
+  const touch = rows ? "pocket:min-h-11" : undefined;
   const tone = (when: CardPaymentReminder["when"]) =>
-    when === "overdue"
+    rows
       ? {
-          box: "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950",
-          text: "text-red-800 dark:text-red-200",
+          // a line of the card: the dot, in the text, carries the urgency; on a
+          // narrow screen the buttons wrap below rather than squeeze the words
+          box: "px-[var(--ui-card-pad-x)] py-[var(--ui-row-py)]",
+          text: `min-w-[min(100%,18rem)] flex-1 text-zinc-700 before:mr-2 before:inline-block before:h-2 before:w-2 before:rounded-full before:align-middle dark:text-zinc-200 ${
+            when === "overdue" ? "before:bg-red-500" : "before:bg-amber-500"
+          }`,
         }
-      : {
-          box: "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950",
-          text: "text-amber-800 dark:text-amber-200",
-        };
+      : when === "overdue"
+        ? {
+            box: "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950",
+            text: "text-red-800 dark:text-red-200",
+          }
+        : {
+            box: "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950",
+            text: "text-amber-800 dark:text-amber-200",
+          };
 
   return (
-    <div className="space-y-2">
+    <div className={rows ? "divide-y divide-[var(--edge-soft)]" : "space-y-2"} data-reminders={variant}>
       {visibleBills.map((b) => (
-        <div key={b.tx.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 ${tone(b.when).box}`}>
+        <div
+          key={b.tx.id}
+          data-reminder={b.when}
+          className={`flex flex-wrap items-center justify-between gap-2 ${rows ? "" : "rounded-xl border px-4 py-3"} ${tone(b.when).box}`}
+        >
           <div className={`text-sm ${tone(b.when).text}`}>
             <span className="font-semibold">{t(billTitle[b.when])}</span>{" "}
             {t("purchases.billReminderBody", {
@@ -125,10 +175,10 @@ export function CardPaymentReminders({ reminders, bills = [] }: { reminders: Car
             })}
           </div>
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => snooze(billKey(b))}>
+            <Button variant="ghost" onClick={() => snooze(billKey(b))} className={touch}>
               {t("purchases.payLater")}
             </Button>
-            <Button variant="primary" disabled={!rates.data || markBillPaid.isPending} onClick={() => markBillPaid.mutate(b)}>
+            <Button variant="primary" disabled={!rates.data || markBillPaid.isPending} onClick={() => markBillPaid.mutate(b)} className={touch}>
               {t("purchases.payMarkPaid")}
             </Button>
           </div>
@@ -143,22 +193,23 @@ export function CardPaymentReminders({ reminders, bills = [] }: { reminders: Car
         return (
           <div
             key={`${r.account.id}-${r.month}`}
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 ${tone(r.when).box}`}
+            data-reminder={r.when}
+            className={`flex flex-wrap items-center justify-between gap-2 ${rows ? "" : "rounded-xl border px-4 py-3"} ${tone(r.when).box}`}
           >
             <div className={`text-sm ${tone(r.when).text}`}>
               <span className="font-semibold">{t(title[r.when])}</span>{" "}
               {r.unmade.length > 0 ? t("purchases.payReminderRecorded", vars) : t("purchases.payReminderBody", vars)}
             </div>
             <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => snooze(dismissKey(r))}>
+              <Button variant="ghost" onClick={() => snooze(dismissKey(r))} className={touch}>
                 {t("purchases.payLater")}
               </Button>
               {r.unmade.length > 0 ? (
-                <Button variant="primary" disabled={!rates.data || markPaid.isPending} onClick={() => markPaid.mutate(r)}>
+                <Button variant="primary" disabled={!rates.data || markPaid.isPending} onClick={() => markPaid.mutate(r)} className={touch}>
                   {t("purchases.payMarkPaid")}
                 </Button>
               ) : (
-                <Button variant="primary" onClick={() => setPaying(r)}>
+                <Button variant="primary" onClick={() => setPaying(r)} className={touch}>
                   {t("purchases.payConfirm")}
                 </Button>
               )}

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { CSSProperties, Fragment, ReactNode, Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -42,7 +43,7 @@ import {
 import { planRate, windowAverages } from "@/lib/domain/liraDevaluation";
 import { useLiraHistory } from "@/lib/ui/useLiraHistory";
 import { usePlanScenarios } from "@/lib/usePlanScenarios";
-import { SHORT_THRESHOLD_KEY, useLocalNumber, useLocalToggle } from "@/lib/prefs";
+import { REPORT_LEGACY_KEY, SHORT_THRESHOLD_KEY, useLocalNumber, useLocalToggle } from "@/lib/prefs";
 import { ScenarioBar } from "@/components/scenarioBar";
 import { FundingList } from "@/components/fundingList";
 import { SavingsOverlayCard, savingsOverlayFlows } from "@/components/savingsOverlayCard";
@@ -51,13 +52,15 @@ import { PlanLoansCard } from "@/components/planLoansCard";
 import { GridBlock, PlannerGrid, usePlannerGrid } from "@/components/plannerGrid";
 import { PlanCard } from "@/components/plannerCard";
 import { MonthInOut } from "@/components/dashboardCards";
-import { ForecastFlow } from "@/components/forecastFlow";
 import { RealTermsCard } from "@/components/realTermsCard";
 import { PocketPlan } from "@/components/pocket/plan";
 import { pocketable } from "@/components/pocket/pocketable";
-import { NoteCard } from "@/components/pocket/kit";
+import { NoteCard, PocketPage, Segmented } from "@/components/pocket/kit";
+import { TimelineTab } from "@/components/timelineTab";
 import { POCKET_KEYS, usePocketFlag } from "@/lib/ui/pocket/prefs";
 import { useCardSpendSettings } from "@/lib/useCardSpend";
+import { buildPlanningBook } from "@/lib/domain/cardSpend";
+import { ledgerMonths, stepMonth } from "@/lib/ui/monthly";
 import { CardSize, readingRows, rowHeightPx } from "@/lib/ui/plannerCards";
 import { projectCashflow } from "@/lib/domain/projector";
 import { computeBalances } from "@/lib/domain/balances";
@@ -118,7 +121,6 @@ const CARD_ORDER: Array<[string, CardSize]> = [
   ["budgets", "L"],
   // last, so the rows of two above keep their partners
   ["month", "L"],
-  ["flow", "L"],
   ["real", "L"],
 ];
 const SIZE = Object.fromEntries(CARD_ORDER) as Record<string, CardSize>;
@@ -133,7 +135,13 @@ function monthLabelOf(month: string, locale: string): string {
   });
 }
 
-const PLAN_TABS = ["forecast", "evim", "loan"] as const;
+const PocketTimeline = dynamic(() => import("@/components/pocket/timeline").then((m) => m.PocketTimeline), {
+  ssr: false,
+  loading: () => <Spinner />,
+});
+
+// the Timeline first: what's really coming, from the ledger; then the what-ifs
+const PLAN_TABS = ["timeline", "forecast", "evim", "loan"] as const;
 type PlanTab = (typeof PLAN_TABS)[number];
 
 function PlanPage() {
@@ -169,7 +177,27 @@ function PocketPlanScreen() {
   const { t } = useI18n();
   const params = useSearchParams();
   const [noteDismissed, dismissNote] = usePocketFlag(`${POCKET_KEYS.note}/planner`);
-  if (parseTab(params.get("tab"), PLAN_TABS, "forecast") === "forecast") return <PocketPlan />;
+  const tab: PlanTab = parseTab(params.get("tab"), PLAN_TABS, "timeline");
+  // the phone's two: what's coming, and the forecast's cards; the other two are desk pages
+  const picker = (
+    <Segmented<PlanTab>
+      label={t("nav.planner")}
+      value={tab}
+      options={(["timeline", "forecast"] as const).map((id) => ({ value: id, label: planTabLabel(id, t) }))}
+      onChange={(id) => replaceQuery(id === "timeline" ? "/planner" : `/planner?tab=${id}`)}
+      fit
+    />
+  );
+  if (tab === "timeline") {
+    const account = params.get("account");
+    return (
+      <PocketPage title={t("nav.planner")}>
+        {picker}
+        <PocketTimeline key={account ?? ""} accountParam={account} />
+      </PocketPage>
+    );
+  }
+  if (tab === "forecast") return <PocketPlan picker={picker} />;
   // the desk page on a phone, and it says so — once, until it's dismissed
   return (
     <>
@@ -185,34 +213,44 @@ function PocketPlanScreen() {
 
 export default pocketable(PlanPage, PocketPlanPage);
 
+/** A Plan tab's name. */
+function planTabLabel(id: PlanTab, t: (key: string) => string): string {
+  return id === "timeline" ? t("pages.next12") : id === "forecast" ? t("pages.forecast") : id === "evim" ? t("nav.savings") : t("pages.loanSimulator");
+}
+
 /**
- * Plan: the forecast, Evim sistemi and the loan simulator, as tabs. The open
- * tab lives in the URL (?tab=evim, ?tab=loan), so /savings can redirect here
- * and a link opens the right one; switching replaces the history entry
- * (replaceQuery), as the Transactions tabs do. Each tab mounts only while
- * it's open, so the forecast's arithmetic doesn't run behind the others.
+ * Plan: what's coming, then the what-ifs, as tabs. Next 12 months first (the
+ * Timeline, components/timelineTab.tsx: the ledger, the cards' statements
+ * and the recurring items laid out, day by day, with each cash account's
+ * balance; ?account= picks one), then the Forecast (years ahead, scenarios),
+ * Evim sistemi and the loan simulator. The open tab lives in the URL
+ * (/planner is the Timeline; ?tab=forecast, ?tab=evim, ?tab=loan), so /savings
+ * and the Timeline's old address in Reports can redirect here and a link
+ * opens the right one; switching replaces the history entry (replaceQuery),
+ * as the Transactions tabs do. Each tab mounts only while it's open, so the
+ * forecast's arithmetic doesn't run behind the others.
  */
 function PlanScreen() {
   const { t } = useI18n();
   const params = useSearchParams();
-  const tab: PlanTab = parseTab(params.get("tab"), PLAN_TABS, "forecast");
+  const tab: PlanTab = parseTab(params.get("tab"), PLAN_TABS, "timeline");
 
   const tabs = (
-    <div role="tablist" aria-label={t("nav.planner")} className="pocket-scroll-x flex gap-1 border-b border-[var(--edge)]">
+    <div role="tablist" aria-label={t("nav.planner")} className="pocket-scroll-x flex gap-1 overflow-x-auto border-b border-[var(--edge)]">
       {PLAN_TABS.map((id) => (
         <button
           key={id}
           role="tab"
           type="button"
           aria-selected={tab === id}
-          onClick={() => replaceQuery(id === "forecast" ? "/planner" : `/planner?tab=${id}`)}
+          onClick={() => replaceQuery(id === "timeline" ? "/planner" : `/planner?tab=${id}`)}
           className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
             tab === id
               ? "border-teal-600 text-teal-700 dark:text-teal-300"
               : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
           }`}
         >
-          {id === "forecast" ? t("pages.forecast") : id === "evim" ? t("nav.savings") : t("pages.loanSimulator")}
+          {planTabLabel(id, t)}
         </button>
       ))}
     </div>
@@ -220,7 +258,9 @@ function PlanScreen() {
 
   if (tab === "evim") return <EvimTab tabs={tabs} />;
   if (tab === "loan") return <LoanSimulator tabs={tabs} />;
-  return <ForecastTab tabs={tabs} />;
+  if (tab === "forecast") return <ForecastTab tabs={tabs} />;
+  const account = params.get("account");
+  return <TimelineTab key={account ?? ""} tabs={tabs} accountParam={account} />;
 }
 
 /** The forecast: today's ledger, recurring items and a scenario's what-ifs, run forward. */
@@ -259,6 +299,7 @@ function ForecastTab({ tabs }: { tabs: ReactNode }) {
   // what you put on the cards beyond their taksit, when the plan carries it
   const cardSpend = useCardSpendSettings();
   const shortLira = useLocalNumber(SHORT_THRESHOLD_KEY, SHORT_THRESHOLD_TRY);
+  const includeLegacy = useLocalToggle(REPORT_LEGACY_KEY, true).value;
 
   const toggleMonth = (month: string) =>
     setExpanded((prev) => {
@@ -447,6 +488,32 @@ function ForecastTab({ tabs }: { tabs: ReactNode }) {
   const averageByCategory = new Map(spend.categories.map((c) => [c.categoryId ?? "", c.monthlyAverage]));
 
   const fmt = (v: number) => formatAmount(v, displayCurrency, locale);
+
+  // the seam with the Next 12 months tab: what the Timeline still has coming
+  // in its next twelve months (the one month engine, lib/ui/monthly.ts)
+  // against the baseline's net for the same months. They're built
+  // differently (the forecast adds recurring items not laid out yet and
+  // skips what's overdue), so a gap is shown and explained, not hidden.
+  const seamMonths = Math.min(12, base.months.length);
+  const forecastNet = base.months.slice(0, seamMonths).reduce((sum, m) => sum + m.net, 0);
+  const timelineNet = ledgerMonths({
+    transactions: transactions.data,
+    accounts: accounts.data,
+    book: buildPlanningBook({
+      accounts: accounts.data,
+      transactions: transactions.data,
+      estimates: cardEstimates.data,
+      settings: cardSpend,
+      today: todayISO(),
+    }),
+    usdPer: rates.data.usdPer,
+    display: displayCurrency,
+    today: todayISO(),
+    from: firstMonth,
+    to: stepMonth(firstMonth, seamMonths - 1),
+    legacy: includeLegacy,
+  }).reduce((sum, m) => sum + m.toCome.income - m.toCome.expense, 0);
+  const seamApart = Math.abs(forecastNet - timelineNet) > Math.max(1, Math.abs(timelineNet) * 0.01);
   const categoryName = (id: string) => categories.data?.find((c) => c.id === id)?.name ?? "";
   const expenseCategories = categories.data.filter((c) => c.direction === "expense");
   const incomeCategories = categories.data.filter((c) => c.direction === "income");
@@ -792,6 +859,19 @@ function ForecastTab({ tabs }: { tabs: ReactNode }) {
             );
           })}
         </div>
+        {seamMonths > 0 ? (
+          <p
+            className="text-xs text-zinc-500"
+            data-seam
+            data-seam-forecast={Math.round(forecastNet)}
+            data-seam-timeline={Math.round(timelineNet)}
+          >
+            {seamApart
+              ? t("planCards.seam", { forecast: fmt(forecastNet), timeline: fmt(timelineNet) })
+              : t("planCards.seamAgrees", { forecast: fmt(forecastNet) })}
+            {seamApart ? <span className="text-zinc-400"> {t("planCards.seamWhy")}</span> : null}
+          </p>
+        ) : null}
       </div>
         </>
       ),
@@ -1277,21 +1357,6 @@ function ForecastTab({ tabs }: { tabs: ReactNode }) {
           {/* the dashboard's Month in & out: a month's biggest incomes and expenses, a month back or ahead at a time */}
           <PlanCard id="month" size={SIZE.month} title={t("dashboard.card_month-top")}>
             <MonthInOut />
-          </PlanCard>
-        </>
-      ),
-    },
-    {
-      id: "flow",
-      title: t("flow.title"),
-      size: SIZE.flow,
-      node: (
-        <>
-          {/* day-level: which account pays what, on the day it leaves. The
-              forecast table says what a month ends on; this says whether the
-              16th can be covered (components/forecastFlow.tsx) */}
-          <PlanCard id="flow" size={SIZE.flow} title={t("flow.title")}>
-            <ForecastFlow />
           </PlanCard>
         </>
       ),

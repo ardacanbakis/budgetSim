@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { redirect, useSearchParams } from "next/navigation";
 import { ReactNode, Suspense, useState } from "react";
 import {
   CartesianGrid,
@@ -29,19 +29,20 @@ import {
 } from "@/lib/data/queries";
 import { computeBalances } from "@/lib/domain/balances";
 import { goldRatiosOf } from "@/lib/domain/gold";
-import { buildCardBook, isIncome, isSpending, netWorthNow } from "@/lib/domain/cards";
+import { buildCardBook, netWorthNow } from "@/lib/domain/cards";
 import { CURRENCIES, Currency, formatAmount } from "@/lib/domain/currencies";
 import { convert } from "@/lib/domain/fx";
 import { computeFxInsights } from "@/lib/domain/fxInsights";
 import { middlemanCuts } from "@/lib/domain/convertedIncome";
 import { deflateTryToLatest } from "@/lib/data/inflation";
-import { addMonthsClamped, todayISO } from "@/lib/domain/recurrence";
+import { todayISO } from "@/lib/domain/recurrence";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, useColumns } from "@/components/columns";
 import { PocketPage, Segmented } from "@/components/pocket/kit";
 import { MonthlyTab } from "@/components/monthlyTab";
-import { TimelineTab } from "@/components/timelineTab";
+import { timelineHref } from "@/lib/ui/timeline";
 import { REPORT_LEGACY_KEY, useLocalToggle } from "@/lib/prefs";
+import { DEBT, ledgerMonths, MonthlyItem, stepMonth, UNCATEGORISED } from "@/lib/ui/monthly";
 import { replaceQuery } from "@/lib/ui/shallowUrl";
 import { parseTab } from "@/lib/ui/urlTab";
 import { usePocket } from "@/lib/ui/usePocket";
@@ -51,10 +52,6 @@ const AssetsTab = dynamic(() => import("@/components/assetsTab").then((m) => m.A
   loading: () => <Spinner />,
 });
 
-const PocketTimeline = dynamic(() => import("@/components/pocket/timeline").then((m) => m.PocketTimeline), {
-  ssr: false,
-  loading: () => <Spinner />,
-});
 
 /** a key for card payments in the category trends: they have no category of their own */
 const CARD_PAYMENTS = "__card_payments__";
@@ -82,7 +79,11 @@ const TREND_SLOTS = [
   "var(--viz-series-5)",
 ];
 
-const REPORTS = ["monthly", "timeline", "cashflow", "spending", "networth", "assets"] as const;
+// the past, one report at a time. Cash flow folded into Monthly (the same
+// months, one engine): an old ?tab=cashflow link lands there, as any report
+// this page doesn't know does. The Timeline is Plan's first tab now, and
+// its old address here goes there (?account= with it).
+const REPORTS = ["monthly", "spending", "networth", "assets"] as const;
 type Report = (typeof REPORTS)[number];
 
 export default function ReportsPage() {
@@ -95,23 +96,24 @@ export default function ReportsPage() {
 }
 
 /**
- * One report at a time, picked at the top and kept in the URL (?tab=):
- * Monthly first and by default (every month's income and expenses,
- * components/monthlyTab.tsx), the Timeline (?account= picks its account), then
- * Cash flow (this year's in and out, month by month), Spending (category
- * trends and income sources), Net worth (its history, the currency
+ * The past, one report at a time, picked at the top and kept in the URL
+ * (?tab=): Monthly first and by default (every month's income and expenses,
+ * as a chart and a table, components/monthlyTab.tsx; it took in Cash flow,
+ * whose old address lands there), then Spending (category trends and income
+ * sources, from the same month engine), Net worth (its history, the currency
  * allocation and FX conversions) and Assets (each asset's amount and value
- * month by month, and what moved it). Switching replaces the history entry
- * (replaceQuery), as the Transactions tabs do. In Pocket the Timeline is
- * Pocket's own (components/pocket/timeline.tsx) and the picker a segmented
- * control; the other reports keep their Classic markup there.
+ * month by month, and what moved it). What's coming is Plan's: the
+ * Timeline's old address here (?tab=timeline, ?account= with it) goes to
+ * Plan's first tab. Switching replaces the history entry (replaceQuery), as
+ * the Transactions tabs do. In Pocket the picker is a segmented control; the
+ * reports keep their Classic markup there.
  */
 function ReportsScreen() {
   const { t } = useI18n();
   const params = useSearchParams();
   const pocket = usePocket();
+  if (params.get("tab") === "timeline") redirect(timelineHref(params.get("account")));
   const report: Report = parseTab(params.get("tab"), REPORTS, "monthly");
-  const account = params.get("account");
   const pick = (next: Report) => replaceQuery(next === "monthly" ? "/reports" : `/reports?tab=${next}`);
 
   const picker = pocket ? (
@@ -152,16 +154,6 @@ function ReportsScreen() {
       <MonthlyTab tabs={picker} />
     );
   }
-  if (report === "timeline") {
-    return pocket ? (
-      <PocketPage title={t("reports.title")}>
-        {picker}
-        <PocketTimeline key={account ?? ""} accountParam={account} />
-      </PocketPage>
-    ) : (
-      <TimelineTab key={account ?? ""} tabs={picker} accountParam={account} />
-    );
-  }
   if (report === "assets") {
     return (
       <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1700px]" data-report="assets">
@@ -179,9 +171,9 @@ function ReportsScreen() {
   return <ReportBody report={report} picker={picker} />;
 }
 
-/** Cash flow, Spending or Net worth: the figures every one of them reads, and its own cards.
- * Monthly and Assets have their own screens, which read their own. */
-function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "monthly" | "assets">; picker: ReactNode }) {
+/** Spending or Net worth: the figures both read, and each one's own cards. Spending's months are
+ * the one month engine's (lib/ui/monthly.ts); Monthly and Assets have their own screens. */
+function ReportBody({ report: view, picker }: { report: Exclude<Report, "timeline" | "monthly" | "assets">; picker: ReactNode }) {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const { displayCurrency } = useApp();
@@ -232,7 +224,6 @@ function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "
   const usdPer = rates.data.usdPer;
   const today = todayISO();
   const fmt = (v: number) => formatAmount(v, displayCurrency, locale);
-  const currencyOf = new Map(accounts.data.map((a) => [a.id, a.currency] as const));
   const categoryById = new Map(categories.data.map((c) => [c.id, c]));
   const hasLegacy = transactions.data.some((tx) => tx.legacy);
   // a card counts when it's paid: the payment is the spending, the charges it covers aren't (lib/domain/cards.ts)
@@ -260,59 +251,51 @@ function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "
   }).filter((s) => s.value > 0);
   const allocationTotal = allocation.reduce((s, a) => s + a.value, 0);
 
-  // ---- 12-month series: total income/expense + per-category expense
-  const months: string[] = [];
-  for (let i = 11; i >= 0; i--) months.push(addMonthsClamped(today, -i).slice(0, 7));
-  const monthIndex = new Map(months.map((m, i) => [m, i]));
-  const totals = months.map((month) => ({ month, income: 0, expense: 0 }));
+  // ---- the last 12 months, from the one month engine (lib/ui/monthly.ts):
+  // what's done, so a category's month here is that month on Reports → Monthly
+  const thisMonth = today.slice(0, 7);
+  const thisYear = today.slice(0, 4);
+  const report = ledgerMonths({
+    transactions: transactions.data,
+    accounts: accounts.data,
+    book,
+    usdPer,
+    display: displayCurrency,
+    today,
+    from: stepMonth(thisMonth, -11),
+    to: thisMonth,
+    legacy: includeLegacy,
+  });
+  const months = report.map((m) => m.month);
   const byCategory = new Map<string, number[]>();
   const incomeByCategory = new Map<string | null, number>();
-  const thisYear = today.slice(0, 4);
-  let yearIncome = 0;
-  let yearExpense = 0;
-
-  for (const tx of transactions.data) {
-    if (tx.status !== "completed") continue;
-    const income = isIncome(tx, book);
-    if (!income && !isSpending(tx, book)) continue;
-    // Legacy rows are kept out of balances, not out of history: they're money
-    // that came in and went out on their own dates. On by default; the toggle
-    // (remembered, and shared with the dashboard) takes them out.
-    if (tx.legacy && !includeLegacy) continue;
-    if (selectedCats.size > 0 && !selectedCats.has(tx.categoryId ?? "")) continue;
-    const idx = monthIndex.get(tx.dueDate.slice(0, 7));
-    const currency = currencyOf.get(tx.accountId);
-    if (!currency) continue;
-    const converted = convert(tx.amount, currency, displayCurrency, tx.fxSnapshot?.usdPer ?? usdPer);
-    if (converted == null) continue;
-    if (idx != null) {
-      if (income) totals[idx].income += converted;
-      else {
-        totals[idx].expense += converted;
-        // card payments have no category of their own, but they're a big part of spending
-        const key = tx.categoryId ?? (book.roleOf(tx) === "payment" ? CARD_PAYMENTS : null);
-        if (key) {
-          const series = byCategory.get(key) ?? new Array(12).fill(0);
-          series[idx] += converted;
-          byCategory.set(key, series);
-        }
-      }
+  const picked = (key: string) => selectedCats.size === 0 || selectedCats.has(key);
+  const doneOf = (items: readonly MonthlyItem[]) => items.reduce((sum, i) => (i.status === "done" ? sum + i.amount : sum), 0);
+  const addTo = (key: string, idx: number, value: number) => {
+    if (value === 0) return;
+    const series = byCategory.get(key) ?? new Array(months.length).fill(0);
+    series[idx] += value;
+    byCategory.set(key, series);
+  };
+  report.forEach((m, idx) => {
+    // spending by its category; one with none (or a debt payment with none) has no line of its own
+    for (const g of m.spendingGroups) {
+      if (g.key === UNCATEGORISED || g.key === DEBT || !picked(g.key)) continue;
+      addTo(g.key, idx, doneOf(g.items));
     }
-    if (tx.dueDate.slice(0, 4) === thisYear) {
-      if (income) {
-        yearIncome += converted;
-        incomeByCategory.set(tx.categoryId, (incomeByCategory.get(tx.categoryId) ?? 0) + converted);
-      } else yearExpense += converted;
+    // card payments have no category of their own, but they're a big part of spending
+    if (selectedCats.size === 0) addTo(CARD_PAYMENTS, idx, doneOf(m.cardGroups.flatMap((c) => c.items)));
+    if (m.month.slice(0, 4) !== thisYear) return;
+    for (const g of m.incomeGroups) {
+      if (!picked(g.key === UNCATEGORISED ? "" : g.key)) continue;
+      const key = g.key === UNCATEGORISED ? null : g.key;
+      incomeByCategory.set(key, (incomeByCategory.get(key) ?? 0) + doneOf(g.items));
     }
-  }
+  });
 
   // inflation-adjusted view: deflate each month's TRY figure into today's lira
   const deflating = realTry && displayCurrency === "TRY";
   if (deflating) {
-    for (const row of totals) {
-      row.income = deflateTryToLatest(row.income, row.month);
-      row.expense = deflateTryToLatest(row.expense, row.month);
-    }
     for (const [, series] of byCategory) {
       for (let i = 0; i < series.length; i++) series[i] = deflateTryToLatest(series[i], months[i]);
     }
@@ -339,11 +322,9 @@ function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "
 
   const fx = computeFxInsights({ transactions: transactions.data, accounts: accounts.data, usdPer, display: displayCurrency });
 
-  const cashflow = report === "cashflow";
-  const spending = report === "spending";
-  const networth = report === "networth";
-  // cash flow is one wide table; the others are grids of cards
-  const wide = columns === 3 && !cashflow;
+  const spending = view === "spending";
+  const networth = view === "networth";
+  const wide = columns === 3;
   const grid =
     columns === 3
       ? "grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3"
@@ -352,11 +333,11 @@ function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "
         : "space-y-4";
 
   return (
-    <div className={`mx-auto space-y-4 ${wide ? "max-w-none" : "max-w-6xl 3xl:max-w-[1700px]"}`} data-report={report}>
+    <div className={`mx-auto space-y-4 ${wide ? "max-w-none" : "max-w-6xl 3xl:max-w-[1700px]"}`} data-report={view}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t("reports.title")}</h1>
         <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-500">
-          {cashflow ? null : <ColumnsToggle columns={columns} onChange={setColumns} />}
+          <ColumnsToggle columns={columns} onChange={setColumns} />
           {!networth && displayCurrency === "TRY" ? (
             <label className="no-print flex cursor-pointer items-center gap-1.5 text-xs">
               <input type="checkbox" className="h-4 w-4 accent-teal-600" checked={realTry} onChange={(e) => setRealTry(e.target.checked)} />
@@ -377,15 +358,6 @@ function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "
           <Button variant="ghost" className="no-print pocket:hidden" onClick={() => window.print()}>
             🖶 {t("exports.printReport")}
           </Button>
-          {cashflow ? (
-            <span>
-              {t("reports.thisYear")}: <span className="font-semibold text-emerald-600">{fmt(yearIncome)}</span> /{" "}
-              <span className="font-semibold">{fmt(yearExpense)}</span> ·{" "}
-              <span className={`font-semibold ${yearIncome - yearExpense >= 0 ? "text-emerald-600" : "text-red-600"}`}>
-                {fmt(yearIncome - yearExpense)}
-              </span>
-            </span>
-          ) : null}
         </div>
       </div>
 
@@ -637,36 +609,6 @@ function ReportBody({ report, picker }: { report: Exclude<Report, "timeline" | "
         </Card>
       ) : null}
 
-      {/* month by month table */}
-      {cashflow ? (
-        <Card>
-          <CardHeader title={`${t("reports.monthlyTable")} (${displayCurrency})`} />
-          <div className="overflow-x-auto p-2">
-            <table className="stack-sm sticky-head w-full text-sm tabular-nums pocket:max-sm:table! pocket:max-sm:[&_thead]:table-header-group! pocket:max-sm:[&_tbody]:table-row-group! pocket:max-sm:[&_tr]:table-row! pocket:max-sm:[&_tr]:border-0! pocket:max-sm:[&_tbody_tr]:border-t! pocket:max-sm:[&_td]:table-cell! pocket:max-sm:[&_td]:w-auto! pocket:max-sm:[&_td]:border-0! pocket:max-sm:[&_td]:p-1.5! pocket:max-sm:[&_td]:whitespace-nowrap pocket:max-sm:[&_td:first-child]:text-left! pocket:max-sm:[&_td::before]:hidden pocket:max-sm:[&_th]:px-1.5">
-              <thead>
-                <tr className="text-left text-xs text-zinc-400">
-                  <th className="px-2 py-1 font-medium">{t("projections.month")}</th>
-                  <th className="px-2 py-1 text-right font-medium">{t("reports.income")}</th>
-                  <th className="px-2 py-1 text-right font-medium">{t("reports.expenses")}</th>
-                  <th className="px-2 py-1 text-right font-medium">{t("reports.net")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...totals].reverse().map((row) => (
-                  <tr key={row.month} className="border-t border-zinc-100 dark:border-zinc-800">
-                    <td className="px-2 py-1.5 font-medium" data-label={t("projections.month")}>{row.month}</td>
-                    <td className="px-2 py-1.5 text-right text-emerald-600" data-label={t("reports.income")}>{fmt(row.income)}</td>
-                    <td className="px-2 py-1.5 text-right" data-label={t("reports.expenses")}>{fmt(row.expense)}</td>
-                    <td className={`px-2 py-1.5 text-right font-medium ${row.income - row.expense >= 0 ? "text-emerald-600" : "text-red-600"}`} data-label={t("reports.net")}>
-                      {fmt(row.income - row.expense)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      ) : null}
     </div>
   );
 }

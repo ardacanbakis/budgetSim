@@ -9,6 +9,11 @@ import { goldRatiosOf } from "@/lib/domain/gold";
 import { cardStandings, findDueCardPayments } from "@/lib/domain/purchases";
 import { todayISO } from "@/lib/domain/recurrence";
 import { comingUp, ComingUpItem } from "../pocket/attention";
+import { gridCards, profileLayout } from "../dashboardGrid";
+import { normalizeLayout } from "../dashboardLayout";
+
+// every page in the menus
+const ALL_HREFS = ["/", "/victvs", "/transactions", "/cards", "/accounts", "/reports", "/planner", "/settings"];
 import {
   accountTiles,
   AMOUNT_SLOT,
@@ -18,6 +23,7 @@ import {
   encodeSections,
   moveSection,
   parseSections,
+  profileFromSections,
   recentRows,
   resetSections,
   SECTION_IDS,
@@ -329,5 +335,31 @@ describe("on the demo data", () => {
     // budgets read the same as Classic's BudgetsCard
     const statuses = budgetStatuses({ budgets: seed.budgets, transactions: seed.transactions, accounts: seed.accounts, usdPer, month: now.slice(0, 7) });
     expect(topBudgets(statuses)).toHaveLength(seed.budgets.length);
+  });
+});
+
+describe("profileFromSections", () => {
+  const base = profileLayout(normalizeLayout(null), "tablet");
+  const on = (p: ReturnType<typeof profileFromSections>) => gridCards(p, ALL_HREFS);
+
+  it("reads the phone's default sections as the same four cards, after Needs attention", () => {
+    expect(on(profileFromSections(resetSections(), base))).toEqual(["attention", "net-worth", "upcoming", "accounts", "budgets", "recent"]);
+  });
+
+  it("keeps the phone's order, and a merged card on if any of its sections showed", () => {
+    const entries = decodeSections(["budgets", "!comingUp", "monthStatements", "!thisMonth", "debt", "accounts", "commitments"]);
+    const p = profileFromSections(entries, base);
+    expect(p.order.slice(0, 6)).toEqual(["attention", "net-worth", "budgets", "upcoming", "month", "cards-debt"]);
+    // Fixed costs on alone doesn't bring Upcoming back; Recent activity,
+    // not in the saved list, comes in on as its default
+    expect(on(p)).toEqual(["attention", "net-worth", "budgets", "month", "cards-debt", "accounts", "recent"]);
+  });
+
+  it("leaves the headline's figures and sizes as they were", () => {
+    const sized = { ...base, sizes: { month: { w: 12 as const, h: "m" as const } } };
+    const p = profileFromSections(resetSections(), sized);
+    expect(p.sizes).toEqual(sized.sizes);
+    expect(p.hidden).not.toContain("safe-to-spend");
+    expect(p.hidden).not.toContain("net-worth");
   });
 });

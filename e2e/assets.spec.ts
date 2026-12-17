@@ -38,8 +38,6 @@ test.describe("Assets report", () => {
     // it's one of Reports' reports, and the address holds it
     await expect(page.getByRole("tablist", { name: "Report" }).getByRole("tab")).toHaveText([
       "Monthly",
-      "Timeline",
-      "Cash flow",
       "Spending",
       "Net worth",
       "Assets",

@@ -35,8 +35,8 @@ const CLASSIC_TEN = [
   "goals",
   "avg-spend",
 ];
-// the month browsers, on from the start in both styles
-const MONTH_BROWSERS = ["month-top", "month-statements"];
+// the Month card (it took in the month browsers), on from the start in both styles
+const MONTH_BROWSERS = ["month"];
 
 describe("normalizeLayout", () => {
   it("gives the defaults for a layout nobody has saved", () => {
@@ -58,8 +58,10 @@ describe("normalizeLayout", () => {
       ...[...CLASSIC_TEN].reverse().filter((id) => id !== "goals"),
       ...MONTH_BROWSERS,
     ]);
-    // a card the old layout never heard of is appended, and an optional one stays off
-    expect(layout.order.slice(0, 10)).toEqual([...CLASSIC_TEN].reverse());
+    // a card the old layout never heard of is appended, and an optional one
+    // stays off; the one that leads (Needs attention) goes first instead
+    expect(layout.order.slice(0, 11)).toEqual(["attention", ...[...CLASSIC_TEN].reverse()]);
+    expect(layout.order.at(-1)).toBe("month");
     expect(layout.order).toContain("gold-lens");
     expect(isCardVisible(layout, "gold-lens", "classic", ALL_PAGES)).toBe(false);
   });
@@ -70,7 +72,7 @@ describe("normalizeLayout", () => {
       hidden: ["goals", "ghost", "goals"],
       shown: ["goals", "gold-lens", 7 as unknown as string],
     });
-    expect(layout.order.slice(0, 2)).toEqual(["budgets", "net-worth"]);
+    expect(layout.order.slice(0, 3)).toEqual(["attention", "budgets", "net-worth"]);
     expect(new Set(layout.order).size).toBe(CARD_IDS.length);
     expect(layout.hidden).toEqual(["goals"]);
     expect(layout.shown).toEqual(["gold-lens"]);
@@ -121,11 +123,12 @@ describe("visibility", () => {
   const fresh = normalizeLayout(null);
 
   it("starts every optional card off in both styles", () => {
-    for (const id of ["this-month", "card-statements", "trend", "debt", "commitments", "recent", "victvs-outlook"] as const) {
+    for (const id of ["cards-debt", "trend", "recent", "victvs-outlook"] as const) {
       expect(isCardVisible(fresh, id, "classic", ALL_PAGES)).toBe(false);
       expect(isCardVisible(fresh, id, "v2", ALL_PAGES)).toBe(false);
     }
-    expect(isCardVisible(setCardVisible(fresh, "debt", true), "debt", "classic", NO_VICTVS.filter((h) => h !== "/accounts"))).toBe(false);
+    // Cards & debt stays without the Portfolio: only its debt part goes
+    expect(isCardVisible(setCardVisible(fresh, "cards-debt", true), "cards-debt", "classic", NO_VICTVS.filter((h) => h !== "/accounts"))).toBe(true);
     expect(isCardVisible(setCardVisible(fresh, "victvs-outlook", true), "victvs-outlook", "v2", NO_VICTVS)).toBe(false);
   });
 
@@ -172,9 +175,10 @@ describe("moveCard", () => {
 
   it("moves a card one place among those on screen", () => {
     const next = moveCard(fresh, shown, "cc-debt", -1);
-    expect(next.order.slice(0, 3)).toEqual(["net-worth", "cc-debt", "safe-to-spend"]);
+    // Needs attention, off on Classic, keeps the first slot
+    expect(next.order.slice(0, 4)).toEqual(["attention", "net-worth", "cc-debt", "safe-to-spend"]);
     expect(moveCard(fresh, shown, "net-worth", -1)).toBe(fresh);
-    expect(moveCard(fresh, shown, "month-statements", 1)).toBe(fresh);
+    expect(moveCard(fresh, shown, "month", 1)).toBe(fresh);
   });
 
   it("drops a card onto another's place", () => {
@@ -234,5 +238,71 @@ describe("account choices", () => {
     expect(reset.accounts).toEqual(DEFAULT_ACCOUNTS);
     expect(reset.hidden).toEqual(["goals"]);
     expect(reset.upcomingDays).toBe(14);
+  });
+});
+
+describe("cards merged into others", () => {
+  it("reads a retired card's place as the card it joined, first place kept", () => {
+    const layout = normalizeLayout({ order: ["month-statements", "net-worth", "debt", "month-top", "card-statements"], hidden: [] });
+    expect(layout.order.slice(0, 4)).toEqual(["attention", "month", "net-worth", "cards-debt"]);
+    expect(new Set(layout.order).size).toBe(CARD_IDS.length);
+  });
+
+  it("keeps Month on unless every part that showed by default was turned off", () => {
+    const one = normalizeLayout({ order: [], hidden: ["month-top"] });
+    expect(isCardVisible(one, "month", "v2", ALL_PAGES)).toBe(true);
+    expect(one.cardOptions.month).toEqual({ sections: ["statements"] });
+    const both = normalizeLayout({ order: [], hidden: ["month-top", "month-statements"] });
+    expect(isCardVisible(both, "month", "classic", ALL_PAGES)).toBe(false);
+    // the pace part on its own still counts
+    const pace = normalizeLayout({ order: [], hidden: ["month-top", "month-statements"], shown: ["this-month"] });
+    expect(isCardVisible(pace, "month", "v2", ALL_PAGES)).toBe(true);
+    expect(pace.cardOptions.month).toEqual({ sections: ["pace"] });
+  });
+
+  it("turns Cards & debt and Recent on with any part that was, in those parts", () => {
+    const layout = normalizeLayout({ order: [], hidden: [], shown: ["debt", "changes"] });
+    expect(isCardVisible(layout, "cards-debt", "v2", ALL_PAGES)).toBe(true);
+    expect(isCardVisible(layout, "recent", "classic", ALL_PAGES)).toBe(true);
+    expect(layout.cardOptions["cards-debt"]).toEqual({ sections: ["debt"] });
+    expect(layout.cardOptions.recent).toEqual({ sections: ["edits"] });
+    // nothing named: nothing turned on, no options written
+    const fresh = normalizeLayout({ order: [], hidden: ["goals"] });
+    expect(isCardVisible(fresh, "cards-debt", "v2", ALL_PAGES)).toBe(false);
+    expect(fresh.cardOptions).toEqual({});
+  });
+
+  it("makes Fixed costs Upcoming's line, never Upcoming's visibility", () => {
+    const on = normalizeLayout({ order: [], hidden: [], shown: ["commitments"] });
+    expect(on.cardOptions.upcoming).toEqual({ fixedCosts: true });
+    expect(on.shown).toEqual([]);
+    const off = normalizeLayout({ order: [], hidden: ["commitments"] });
+    expect(isCardVisible(off, "upcoming", "v2", ALL_PAGES)).toBe(true);
+    expect(off.cardOptions.upcoming).toBeUndefined();
+  });
+
+  it("lets a choice made since the merge, and options saved since, win", () => {
+    const layout = normalizeLayout({
+      order: [],
+      hidden: ["month"],
+      shown: ["month-top"],
+      cardOptions: { recent: { sections: ["money"] } },
+    });
+    expect(isCardVisible(layout, "month", "v2", ALL_PAGES)).toBe(false);
+    expect(normalizeLayout({ order: [], hidden: [], shown: ["changes"], cardOptions: { recent: { sections: ["money"] } } }).cardOptions.recent).toEqual({
+      sections: ["money"],
+    });
+  });
+
+  it("does the same in a grid profile, sizes included", () => {
+    const layout = normalizeLayout({
+      order: [],
+      hidden: [],
+      profiles: { desktop: { order: ["month-top"], hidden: ["month-top", "month-statements"], shown: [], sizes: { "month-top": { w: 12, h: "m" } } } },
+    });
+    const desktop = layout.profiles.desktop!;
+    expect(desktop.order[1]).toBe("month");
+    expect(desktop.hidden).toEqual(["month"]);
+    expect(desktop.sizes.month).toEqual({ w: 12, h: "m" });
   });
 });

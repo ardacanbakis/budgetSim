@@ -181,35 +181,49 @@ export function ConversionModal({ row, onClose }: { row: Transaction | null; onC
   );
 }
 
-/** Paydays done, converted, with what arrived still to record. */
-export function PendingConversions({ className = "" }: { className?: string }) {
+/**
+ * Paydays done, converted, with what arrived still to record. `bare`: the
+ * list alone, as lines of the Needs attention card, rather than a card of its own.
+ */
+export function PendingConversions({ className = "", bare = false }: { className?: string; bare?: boolean }) {
   const { t, locale } = useI18n();
   const fmtDate = useFormatDate();
   const { pending } = useConversions();
   const [open, setOpen] = useState<Transaction | null>(null);
   if (pending.length === 0) return null;
+  const list = (
+    <div className="space-y-2" data-pending-conversions>
+      <p className="text-sm font-semibold">{t("converted.pendingTitle")}</p>
+      <ul className="space-y-2">
+        {pending.map((p) => (
+          <li key={p.row.id} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-pending-conversion={p.row.description}>
+            <span className="min-w-0">
+              {t("converted.pendingLine", {
+                name: p.row.description,
+                amount: formatAmount(p.row.amount, p.from.currency, locale),
+                date: fmtDate(p.row.dueDate),
+                account: p.to.name,
+              })}
+            </span>
+            <Button variant="primary" onClick={() => setOpen(p.row)} className={bare ? "pocket:min-h-11" : undefined}>
+              {t("converted.record")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  if (bare) {
+    return (
+      <div className={className}>
+        {list}
+        <ConversionModal row={open} onClose={() => setOpen(null)} />
+      </div>
+    );
+  }
   return (
     <Card className={`border-amber-300 p-4 dark:border-amber-700 ${className}`}>
-      <div className="space-y-2" data-pending-conversions>
-        <p className="text-sm font-semibold">{t("converted.pendingTitle")}</p>
-        <ul className="space-y-2">
-          {pending.map((p) => (
-            <li key={p.row.id} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-pending-conversion={p.row.description}>
-              <span className="min-w-0">
-                {t("converted.pendingLine", {
-                  name: p.row.description,
-                  amount: formatAmount(p.row.amount, p.from.currency, locale),
-                  date: fmtDate(p.row.dueDate),
-                  account: p.to.name,
-                })}
-              </span>
-              <Button variant="primary" onClick={() => setOpen(p.row)}>
-                {t("converted.record")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </div>
+      {list}
       <ConversionModal row={open} onClose={() => setOpen(null)} />
     </Card>
   );

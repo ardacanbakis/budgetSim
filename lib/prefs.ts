@@ -127,9 +127,6 @@ export function usePinnedChoice<T extends string>(key: string, options: readonly
   };
 }
 
-/** The Plan's cash-flow card: which of its three views is on screen. */
-export const FLOW_VIEW_KEY = "renovator-plan-flow-view";
-
 export const RECURRING_STATUS_FILTER_KEY = "renovator-recurring-status";
 /** the Cards page's open tab: the cards, or the big purchases on them */
 export const CARDS_TAB_KEY = "renovator-cards-tab";

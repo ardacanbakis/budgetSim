@@ -9,6 +9,7 @@ import { UsdPerMap } from "@/lib/domain/fx";
 import { addMonthKey } from "@/lib/domain/planner";
 import { CalendarEntry, paymentCalendar, payoffRows, statementMatrix } from "@/lib/ui/cardViews";
 import { Shape } from "@/lib/ui/views";
+import { useLocalChoice } from "@/lib/prefs";
 import { useFormatDate } from "@/lib/useFormatDate";
 import { useI18n } from "@/lib/i18n";
 
@@ -36,7 +37,9 @@ export interface CardViewProps {
 
 /** How far the matrix looks: a year of taksit is the case it has to show. */
 const MATRIX_MONTHS = [6, 12] as const;
-type MatrixMonths = (typeof MATRIX_MONTHS)[number];
+/** the window last picked, kept on the device like the Cards view itself */
+const MATRIX_MONTHS_KEY = "renovator-cards-matrix-months";
+const MATRIX_CHOICES = ["6", "12"] as const;
 
 const useMonthLabel = () => {
   const { locale } = useI18n();
@@ -78,7 +81,9 @@ function MonthStep({ month, onStep, onNow }: { month: string; onStep: (d: number
 export function StatementMatrixView({ accounts, book, today, usdPer, display, onOpen }: CardViewProps) {
   const { t, locale } = useI18n();
   const label = useMonthLabel();
-  const [months, setMonths] = useState<MatrixMonths>(6);
+  const windowChoice = useLocalChoice(MATRIX_MONTHS_KEY, MATRIX_CHOICES, "6");
+  const months = Number(windowChoice.value);
+  const setMonths = (n: number) => windowChoice.setValue(String(n) as (typeof MATRIX_CHOICES)[number]);
   const matrix = useMemo(
     () => statementMatrix({ accounts, book, today, usdPer, display, months }),
     [accounts, book, today, usdPer, display, months]

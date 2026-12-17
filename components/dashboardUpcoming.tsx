@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { CardPaymentModal } from "@/components/cardPaymentModal";
 import { Badge, Button, Card, CardHeader, EmptyState, Figure } from "@/components/ui";
 import { useRepo } from "@/lib/data/provider";
@@ -66,12 +66,15 @@ export function UpcomingCard({
   days,
   variant,
   className,
+  footer,
 }: {
   d: DashboardData;
   items: ComingUpItem[];
   days: number;
   variant: "classic" | "v2";
   className?: string;
+  /** under the list: the fixed-costs line, when its option is on */
+  footer?: ReactNode;
 }) {
   const { t, locale } = useI18n();
   const fmtDate = useFormatDate();
@@ -193,6 +196,11 @@ export function UpcomingCard({
           {visibleComingUp(items).map(render)}
         </ul>
       )}
+      {footer ? (
+        <div data-upcoming-footer className={`border-t border-[var(--edge-soft)] ${variant === "classic" ? "p-4" : "px-[var(--ui-card-pad-x)] py-[var(--ui-card-pad-y)]"}`}>
+          {footer}
+        </div>
+      ) : null}
       {/* the modal portals out, but React still bubbles its clicks to the card */}
       <div onClick={stop}>
         <CardPaymentModal

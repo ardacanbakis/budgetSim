@@ -7,7 +7,6 @@
  * third of a 390px phone, so Pocket says "Düzenli" there.
  */
 export const en = {
-  tabTimeline: "Timeline",
   tabRecurring: "Recurring",
   jumpUp: "↑ Today",
   jumpDown: "↓ Today",
@@ -15,7 +14,6 @@ export const en = {
 };
 
 export const tr: typeof en = {
-  tabTimeline: "Zaman tüneli",
   tabRecurring: "Düzenli",
   jumpUp: "↑ Bugün",
   jumpDown: "↓ Bugün",

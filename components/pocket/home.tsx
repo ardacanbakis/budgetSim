@@ -6,6 +6,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PendingConversions } from "@/components/convertedIncome";
 import { CardPaymentModal } from "@/components/cardPaymentModal";
+import { AttentionCard, useAttention } from "@/components/attention";
+import { AvgSpendCard } from "@/components/avgSpendCard";
+import { useFlowMonths } from "@/components/monthlyFlowCard";
 import { OptionalCard } from "@/components/dashboardCards";
 import { GoalsCard } from "@/components/goalsCard";
 import { GoldLensCard } from "@/components/goldLens";
@@ -33,15 +36,15 @@ import {
   COMING_UP_ROWS,
   visibleComingUp,
   comingUpTotal,
-  HOME_SECTIONS_KEY,
-  parseSections,
   RECENT_DAYS,
   recentRows,
-  SECTION_CARD,
-  SectionId,
-  shownSections,
   topBudgets,
 } from "@/lib/ui/pocket/homeSections";
+import { useHomeLayout } from "@/lib/ui/pocket/useHomeLayout";
+import { recentOptions, upcomingOptions } from "@/lib/ui/cardOptions";
+import { withoutAttention } from "@/lib/ui/dashboardCards";
+import { gridCards } from "@/lib/ui/dashboardGrid";
+import { CardId } from "@/lib/ui/dashboardLayout";
 import { isHeroFigure, POCKET_KEYS, usePocketFlag, usePocketPref } from "@/lib/ui/pocket/prefs";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
 import { PocketDayList, PocketTxRow, TxLookup, useDueLabel, useTxLookup } from "./dayList";
@@ -59,13 +62,15 @@ import { usePocketTxSheet } from "./txActions";
  * 1. The hero: the lead figure chosen in Settings (net worth, or safe to
  *    spend), what the cards are owed, the other figure and this month's in
  *    and out, and the rates it was all priced at. Its eye blurs every figure.
- * 2. Then the sections in the order kept on the device (lib/ui/pocket/
- *    homeSections.ts): Coming up (overdue first, one action per row),
- *    Accounts, Budgets, Recent activity; Monthly flow, Goals and Gold when
- *    switched on, and the dashboards' optional cards (This month, Card
- *    statements, the trend, Debts, Fixed costs, the VICTVS outlook) as
- *    sections. The header's sliders open the Customise Home sheet
- *    (homeEditor.tsx), which edits them in place.
+ * 2. Then the tablet & phone layout's cards, in its order, each as a
+ *    section (lib/ui/pocket/useHomeLayout.ts): the iPad shows the same
+ *    layout, so it's arranged in one place. Needs attention; Coming up
+ *    (Upcoming, overdue first, one action per row, less what Needs
+ *    attention lists); Accounts, Budgets, Recent activity; Monthly flow,
+ *    Goals, Gold and the dashboards' other cards when switched on. Until
+ *    that layout is first arranged, a phone shows its own sections from
+ *    before, read as those cards. The header's sliders open the Customise
+ *    Home sheet (homeEditor.tsx), which edits the layout in place.
  *
  * Same numbers as Classic: useDashboardData for the hero and the accounts,
  * budgetStatuses for budgets, the list kit's comingUp/statementFigure for
@@ -100,12 +105,16 @@ export function PocketHome() {
   const budgets = useBudgets();
   const settings = useUserSettings();
   const derived = useDashboardData(displayCurrency);
+  // the cashflow chart's months, as its options ask
+  const flowMonths = useFlowMonths(derived);
   const lookup = useTxLookup();
   const txSheet = usePocketTxSheet();
 
   const [hero] = usePocketPref(POCKET_KEYS.hero, "net", isHeroFigure);
   const [hideAmounts] = usePocketFlag(POCKET_KEYS.hideAmounts);
-  const [stored] = usePocketPref(HOME_SECTIONS_KEY, "");
+  // the tablet & phone layout's cards, the headline being the hero
+  const home = useHomeLayout();
+  const attention = useAttention(home.layout);
   const [range] = usePocketPref(POCKET_KEYS.upcomingRange, "7", (v) => v === "7" || v === "30");
   const [paying, setPaying] = useState<Account | null>(null);
   const [customising, setCustomising] = useState(false);
@@ -116,7 +125,9 @@ export function PocketHome() {
   const usdPer = rates.data?.usdPer;
   const navOrder = settings.data?.navOrder;
 
-  const sections = useMemo(() => shownSections(parseSections(stored)), [stored]);
+  const sections = useMemo(() => (home.p ? gridCards(home.p, home.navHrefs).filter((id) => id !== "net-worth") : []), [home.p, home.navHrefs]);
+  const recentOpts = home.layout ? recentOptions(home.layout) : null;
+  const recentDays = recentOpts?.days ?? RECENT_DAYS;
 
   // what's due, from the ledger alone: it shows before rates arrive
   const due = useMemo(() => {
@@ -139,9 +150,16 @@ export function PocketHome() {
 
   const recent = useMemo(() => {
     if (!transactions.data) return [];
-    const rows = recentRows(transactions.data, book, lookup.accountsById, today);
+    const rows = recentRows(transactions.data, book, lookup.accountsById, today, { days: recentDays });
     return groupMonthsDays(rows, { accountsById: lookup.accountsById, usdPer, display: displayCurrency, book });
-  }, [transactions.data, book, lookup.accountsById, today, usdPer, displayCurrency]);
+  }, [transactions.data, book, lookup.accountsById, today, usdPer, displayCurrency, recentDays]);
+
+  // Coming up leaves out what Needs attention says above it, as Upcoming does
+  const upcomingOpts = home.layout ? upcomingOptions(home.layout) : null;
+  const dueShown =
+    due && attention && sections.includes("attention") && upcomingOpts?.skipAttention
+      ? withoutAttention(due, { billIds: attention.bills.map((b) => b.tx.id), cardIds: attention.reminders.map((r) => r.account.id) })
+      : due;
 
   const budgetRows = useMemo(() => {
     if (!budgets.data || !transactions.data || !accounts.data || !usdPer) return null;
@@ -181,20 +199,27 @@ export function PocketHome() {
     [t]
   );
 
-  const render = (id: SectionId): ReactNode => {
+  const render = (id: CardId): ReactNode => {
     switch (id) {
-      case "comingUp":
-        return loading || !due ? (
-          <SkeletonSection title={t("pocket.home.comingUp")} />
-        ) : (
-          <ComingUp
-            items={due}
-            days={days}
-            lookup={lookup}
-            onRowTap={txSheet.open}
-            onComplete={txSheet.complete}
-            onPay={setPaying}
-          />
+      case "attention":
+        return <AttentionCard attention={attention} frame="section" />;
+      case "upcoming":
+        return (
+          <>
+            {loading || !dueShown ? (
+              <SkeletonSection title={t("pocket.home.comingUp")} />
+            ) : (
+              <ComingUp
+                items={dueShown}
+                days={days}
+                lookup={lookup}
+                onRowTap={txSheet.open}
+                onComplete={txSheet.complete}
+                onPay={setPaying}
+              />
+            )}
+            {upcomingOpts?.fixedCosts && derived ? <OptionalCard id="commitments" d={derived} frame="section" /> : null}
+          </>
         );
       case "accounts":
         if (loading) return <SkeletonSection title={t("dashboard.accounts")} />;
@@ -205,35 +230,38 @@ export function PocketHome() {
       case "recent":
         if (loading) return <SkeletonSection title={t("pocket.home.recent")} />;
         return (
-          <Section title={t("pocket.home.recent")} flush>
-            {recent.length > 0 ? (
-              <PocketDayList months={recent} inCard stickyHeaders={false} onRowTap={txSheet.open} onComplete={txSheet.complete} />
-            ) : (
-              <p className="flex min-h-12 items-center px-4 text-sm text-zinc-500 dark:text-zinc-400">
-                {t("pocket.home.nothingRecent", { count: RECENT_DAYS })}
-              </p>
-            )}
-            <FooterLink href="/transactions">{t("pocket.home.seeAllActivity")}</FooterLink>
-          </Section>
+          <>
+            {recentOpts?.sections.includes("money") !== false ? (
+              <Section title={t("pocket.home.recent")} flush>
+                {recent.length > 0 ? (
+                  <PocketDayList months={recent} inCard stickyHeaders={false} onRowTap={txSheet.open} onComplete={txSheet.complete} />
+                ) : (
+                  <p className="flex min-h-12 items-center px-4 text-sm text-zinc-500 dark:text-zinc-400">
+                    {t("pocket.home.nothingRecent", { count: recentDays })}
+                  </p>
+                )}
+                <FooterLink href="/transactions">{t("pocket.home.seeAllActivity")}</FooterLink>
+              </Section>
+            ) : null}
+            {recentOpts?.sections.includes("edits") && derived ? <OptionalCard id="changes" d={derived} frame="section" /> : null}
+          </>
         );
-      case "flow":
-        return derived ? <FlowChart flow={derived.flow} /> : null;
+      case "monthly-flow":
+        return flowMonths ? <FlowChart flow={flowMonths.flow} /> : null;
       case "goals":
         return <GoalsCard />;
-      case "gold":
+      case "gold-lens":
         return <GoldLensCard />;
-      case "debt":
-      case "victvsOutlook":
-        // a page hidden from the menus takes its section with it
-        if (!visibleNav(navOrder).some((i) => i.href === (id === "debt" ? "/accounts" : "/victvs"))) return null;
-        return derived ? <OptionalCard id={SECTION_CARD[id]} d={derived} frame="section" /> : null;
-      case "thisMonth":
-      case "statements":
+      case "avg-spend":
+        return <AvgSpendCard />;
+      case "month":
+      case "cards-debt":
       case "trend":
-      case "commitments":
-      case "monthTop":
-      case "monthStatements":
-        return derived ? <OptionalCard id={SECTION_CARD[id]} d={derived} frame="section" /> : null;
+      case "victvs-outlook":
+        return derived ? <OptionalCard id={id} d={derived} frame="section" /> : null;
+      // the headline is the hero; its figures are the hero's
+      default:
+        return null;
     }
   };
 

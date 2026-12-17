@@ -5,18 +5,10 @@ import { useApp } from "@/lib/data/provider";
 import { useRates } from "@/lib/data/queries";
 import { useI18n } from "@/lib/i18n";
 import { dashboardAccountLines } from "@/lib/ui/dashboardAccounts";
-import { setAccountHidden, setHideEmpty } from "@/lib/ui/dashboardLayout";
-import {
-  canMove,
-  HOME_SECTIONS_KEY,
-  moveSection,
-  parseSections,
-  resetSections,
-  SectionId,
-  serializeSections,
-  toggleSection,
-} from "@/lib/ui/pocket/homeSections";
+import { isOnIn, moveIn, setOnIn } from "@/lib/ui/dashboardGrid";
+import { CardId, cardSpec, navAllows, setAccountHidden, setHideEmpty } from "@/lib/ui/dashboardLayout";
 import { isHeroFigure, POCKET_KEYS, usePocketPref } from "@/lib/ui/pocket/prefs";
+import { useHomeLayout } from "@/lib/ui/pocket/useHomeLayout";
 import { useDashboardLayout } from "@/lib/ui/useDashboardLayout";
 import { useDashboardData } from "@/lib/useDashboardData";
 import { Icon } from "./icons";
@@ -27,31 +19,25 @@ import { Money, SegmentRadios, SwitchTrack } from "./kit";
  * sheet over Home, and the same editor in Settings → Dashboard on a Pocket
  * phone.
  *
- * - Sections, their order and which show, and what Home leads with and how
- *   far Coming up looks: this phone only (device prefs, lib/ui/pocket/
- *   prefs.ts), as they always were.
+ * - Sections: the tablet & phone layout's cards (useHomeLayout), on or off
+ *   and in order, shared with the iPad and saved on every device. Until that
+ *   layout is first arranged it's this phone's own sections from before, and
+ *   the first change here makes them the shared layout. Sizes are the
+ *   dashboard's business; a phone draws one card under another.
+ * - What Home leads with and how far Coming up looks: this phone only
+ *   (device prefs, lib/ui/pocket/prefs.ts), as they always were.
  * - Accounts: "hide empty" and the accounts left off are the dashboards'
- *   synced choices (dashboardLayout.accounts), so they say "on every
- *   device". Only that part of the layout is ever written from here.
+ *   synced choices (dashboardLayout.accounts), so they say "on every device".
  */
 
-/** A section's name, as its heading on Home says it. */
-export const SECTION_LABEL: Record<SectionId, string> = {
-  comingUp: "pocket.home.comingUp",
-  accounts: "dashboard.accounts",
-  budgets: "budgets.title",
+/** A card's name as its section heading on Home says it, where that differs from the dashboard's. */
+const HOME_LABEL: Partial<Record<CardId, string>> = {
+  upcoming: "pocket.home.comingUp",
   recent: "pocket.home.recent",
-  flow: "dashboard.monthlyFlow",
+  "monthly-flow": "dashboard.monthlyFlow",
+  budgets: "budgets.title",
   goals: "goals.title",
-  gold: "gold.title",
-  thisMonth: "dashboard.card_this-month",
-  statements: "dashboard.card_card-statements",
-  trend: "dashboard.card_trend",
-  debt: "dashboard.card_debt",
-  commitments: "dashboard.card_commitments",
-  victvsOutlook: "dashboard.card_victvs-outlook",
-  monthTop: "dashboard.card_month-top",
-  monthStatements: "dashboard.card_month-statements",
+  "gold-lens": "gold.title",
 };
 
 const rowClass = "flex min-h-[var(--pocket-row,56px)] items-center gap-2 px-4";
@@ -60,35 +46,39 @@ const headClass = "px-1 pb-1.5 text-xs font-medium uppercase tracking-wide text-
 
 export function HomeSectionsEditor() {
   const { t } = useI18n();
-  const [stored, setStored] = usePocketPref(HOME_SECTIONS_KEY, "");
+  const home = useHomeLayout();
   const [hero, setHero] = usePocketPref(POCKET_KEYS.hero, "net", isHeroFigure);
   const [range, setRange] = usePocketPref(POCKET_KEYS.upcomingRange, "7", (v) => v === "7" || v === "30");
-  const entries = parseSections(stored);
-  const save = (next: ReturnType<typeof parseSections>) => setStored(serializeSections(next));
+  if (!home.p || !home.layout) return null;
+  // every card Home can show, on or off, in the layout's order: not the
+  // headline (the hero) nor its figures, nor a card whose page is hidden
+  const listed = home.p.order.filter((id) => id !== "net-worth" && !cardSpec(id).grid.stat && navAllows(id, home.navHrefs));
+  const arranged = home.layout.profiles.tablet != null;
 
   return (
     <div className="space-y-5 pb-2" data-home-editor>
       <div>
         <h3 className={headClass}>{t("pocket.home.sections")}</h3>
         <ul className={cardClass}>
-          {entries.map((entry) => {
-            const label = t(SECTION_LABEL[entry.id]);
+          {listed.map((id, index) => {
+            const label = t(HOME_LABEL[id] ?? cardSpec(id).labelKey);
+            const on = isOnIn(home.p!, id, home.navHrefs);
             return (
-              <li key={entry.id} data-section-row={entry.id} className="flex items-center">
+              <li key={id} data-section-row={id} className="flex items-center">
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={!entry.hidden}
-                  onClick={() => save(toggleSection(entries, entry.id))}
+                  aria-checked={on}
+                  onClick={() => home.change((q) => setOnIn(q, id, !on))}
                   className={`${rowClass} min-w-0 flex-1 justify-between pr-2 text-left active:bg-[var(--edge-soft)]`}
                 >
-                  <span className={`min-w-0 truncate text-[15px] ${entry.hidden ? "text-zinc-500 dark:text-zinc-400" : ""}`}>{label}</span>
-                  <SwitchTrack on={!entry.hidden} />
+                  <span className={`min-w-0 truncate text-[15px] ${on ? "" : "text-zinc-500 dark:text-zinc-400"}`}>{label}</span>
+                  <SwitchTrack on={on} />
                 </button>
                 <button
                   type="button"
-                  disabled={!canMove(entries, entry.id, -1)}
-                  onClick={() => save(moveSection(entries, entry.id, -1))}
+                  disabled={index === 0}
+                  onClick={() => home.change((q) => moveIn(q, listed, id, -1))}
                   aria-label={t("pocket.home.moveUp", { section: label })}
                   className="flex h-11 w-11 shrink-0 items-center justify-center text-zinc-500 active:bg-[var(--edge-soft)] disabled:opacity-30"
                 >
@@ -96,8 +86,8 @@ export function HomeSectionsEditor() {
                 </button>
                 <button
                   type="button"
-                  disabled={!canMove(entries, entry.id, 1)}
-                  onClick={() => save(moveSection(entries, entry.id, 1))}
+                  disabled={index === listed.length - 1}
+                  onClick={() => home.change((q) => moveIn(q, listed, id, 1))}
                   aria-label={t("pocket.home.moveDown", { section: label })}
                   className="mr-1 flex h-11 w-11 shrink-0 items-center justify-center text-zinc-500 active:bg-[var(--edge-soft)] disabled:opacity-30"
                 >
@@ -107,9 +97,12 @@ export function HomeSectionsEditor() {
             );
           })}
         </ul>
+        <p className="px-1 pt-1.5 text-xs text-zinc-500 dark:text-zinc-400" data-home-shared={arranged ? "shared" : "phone"}>
+          {t(arranged ? "pocket.home.sectionsShared" : "pocket.home.sectionsFromPhone")}
+        </p>
         <button
           type="button"
-          onClick={() => save(resetSections())}
+          onClick={home.reset}
           className="mt-1 flex min-h-[44px] items-center px-1 text-sm font-medium text-teal-700 active:bg-[var(--edge-soft)] dark:text-teal-300"
         >
           {t("pocket.home.resetSections")}
