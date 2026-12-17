@@ -17,7 +17,7 @@ import {
   setSizeIn,
   sizeOf,
 } from "../dashboardGrid";
-import { CARD_IDS, CARD_SPECS, defaultSize, normalizeLayout, setCardVisible, widthsFor } from "../dashboardLayout";
+import { CARD_IDS, CARD_SPECS, defaultSize, normalizeLayout, setCardVisible, Width, widthsFor } from "../dashboardLayout";
 
 const ALL_PAGES = ["/", "/victvs", "/transactions", "/cards", "/accounts", "/reports", "/planner", "/settings"];
 const NO_VICTVS = ALL_PAGES.filter((href) => href !== "/victvs");
@@ -82,12 +82,16 @@ describe("profiles", () => {
 
   it("snap a size to the widths a card takes in that profile", () => {
     const p = profileLayout(normalizeLayout(null), "desktop");
-    // a quarter is too narrow for the Month card; half is the nearest it takes
-    expect(sizeOf(setSizeIn(p, "month", { w: 3 }, "desktop"), "month", "desktop").w).toBe(6);
+    // on a wide screen every card takes every width, a quarter included
+    for (const spec of CARD_SPECS) if (!("stat" in spec.grid)) expect(widthsFor(spec.id, "desktop"), spec.id).toEqual([3, 4, 6, 8, 9, 12]);
+    expect(sizeOf(setSizeIn(p, "month", { w: 3 }, "desktop"), "month", "desktop").w).toBe(3);
+    // a width between two snaps to the nearer
+    expect(sizeOf(setSizeIn(p, "month", { w: 10 as Width }, "desktop"), "month", "desktop").w).toBe(9);
     const tall = setSizeIn(p, "upcoming", { h: "l" }, "desktop");
     expect(sizeOf(tall, "upcoming", "desktop")).toEqual({ w: 6, h: "l" });
-    // a third saved for a wide screen reads as half on a tablet
+    // a third or a quarter saved for a wide screen reads as half on a tablet
     expect(sizeOf(setSizeIn(p, "budgets", { w: 4 }, "desktop"), "budgets", "tablet").w).toBe(6);
+    expect(sizeOf(setSizeIn(p, "month", { w: 3 }, "desktop"), "month", "tablet").w).toBe(6);
   });
 
   it("copy across with widths moved to the other screen's, and reset to following the layout", () => {

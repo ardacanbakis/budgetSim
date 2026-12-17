@@ -132,10 +132,9 @@ function spec<Id extends string>(id: Id, rest: Omit<CardSpec, "id" | "labelKey" 
 const ON = { classic: true, v2: true } as const;
 const OFF = { classic: false, v2: false } as const;
 
-// the widths each kind of card reads well at
-const SMALL: readonly Width[] = [3, 4, 6, 8];
-const LIST: readonly Width[] = [4, 6, 8, 12];
-const WIDE: readonly Width[] = [6, 8, 9, 12];
+// every width, from a quarter to the whole row: on a wide screen even a
+// quarter is as wide as a phone, which every card is built to fit
+const ANY: readonly Width[] = WIDTHS;
 const STAT: GridSpec = { stat: true, widths: [12], desktop: 12, estimate: 0, group: "overview" };
 
 export const CARD_SPECS = [
@@ -145,37 +144,37 @@ export const CARD_SPECS = [
     defaultOn: { classic: false, v2: true },
     lead: true,
     span: "sm:col-span-2 xl:col-span-4",
-    grid: { widths: WIDE, desktop: 12, estimate: 120, group: "overview" },
+    grid: { widths: ANY, desktop: 12, estimate: 120, group: "overview" },
   }),
   // version 2 is built around it as its headline, so there it can't go
-  spec("net-worth", { defaultOn: ON, always: "v2", route: "/reports", span: "sm:col-span-1", grid: { widths: WIDE, desktop: 12, estimate: 190, group: "overview" } }),
+  spec("net-worth", { defaultOn: ON, always: "v2", route: "/reports", span: "sm:col-span-1", grid: { widths: ANY, desktop: 12, estimate: 190, group: "overview" } }),
   spec("safe-to-spend", { defaultOn: ON, route: "/planner", span: "sm:col-span-1", grid: STAT }),
   spec("cc-debt", { defaultOn: ON, route: "/cards", span: "sm:col-span-1", grid: STAT }),
   spec("victvs", { defaultOn: ON, nav: "/victvs", route: "/victvs", span: "sm:col-span-1", grid: STAT }),
-  spec("accounts", { defaultOn: ON, route: "/accounts", span: "sm:col-span-1", grid: { widths: LIST, desktop: 6, estimate: 330, group: "overview" } }),
-  spec("upcoming", { defaultOn: ON, route: "/planner", span: "sm:col-span-2", grid: { widths: LIST, desktop: 6, estimate: 340, group: "ahead" } }),
-  spec("monthly-flow", { defaultOn: ON, route: "/reports", span: "sm:col-span-2", grid: { widths: WIDE, desktop: 12, estimate: 330, group: "month" } }),
-  spec("budgets", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 260, group: "month" } }),
+  spec("accounts", { defaultOn: ON, route: "/accounts", span: "sm:col-span-1", grid: { widths: ANY, desktop: 6, estimate: 330, group: "overview" } }),
+  spec("upcoming", { defaultOn: ON, route: "/planner", span: "sm:col-span-2", grid: { widths: ANY, desktop: 6, estimate: 340, group: "ahead" } }),
+  spec("monthly-flow", { defaultOn: ON, route: "/reports", span: "sm:col-span-2", grid: { widths: ANY, desktop: 12, estimate: 330, group: "month" } }),
+  spec("budgets", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-1", grid: { widths: ANY, desktop: 4, estimate: 260, group: "month" } }),
   // no route: a self-contained widget with its own modal (whose clicks would
   // bubble up into a whole-card link), and there is no goals page to open
-  spec("goals", { defaultOn: ON, span: "sm:col-span-2 xl:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 260, group: "ahead" } }),
-  spec("avg-spend", { defaultOn: ON, route: "/reports", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 300, group: "month" } }),
+  spec("goals", { defaultOn: ON, span: "sm:col-span-2 xl:col-span-1", grid: { widths: ANY, desktop: 4, estimate: 260, group: "ahead" } }),
+  spec("avg-spend", { defaultOn: ON, route: "/reports", span: "sm:col-span-2", grid: { widths: ANY, desktop: 4, estimate: 300, group: "month" } }),
   // on in version 2 since it shipped; Classic never had it, so there it
   // starts off and waits to be turned on
-  spec("gold-lens", { defaultOn: { classic: false, v2: true }, span: "sm:col-span-1", grid: { widths: SMALL, desktop: 4, estimate: 220, group: "overview" } }),
+  spec("gold-lens", { defaultOn: { classic: false, v2: true }, span: "sm:col-span-1", grid: { widths: ANY, desktop: 4, estimate: 220, group: "overview" } }),
   // the optional cards (components/dashboardCards.tsx): off everywhere until
   // turned on, so no layout saved before them changes
-  spec("trend", { defaultOn: OFF, route: "/reports", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 280, group: "overview" } }),
+  spec("trend", { defaultOn: OFF, route: "/reports", span: "sm:col-span-2", grid: { widths: ANY, desktop: 4, estimate: 280, group: "overview" } }),
   // what happened lately and the last edits (it took in Recent changes)
-  spec("recent", { defaultOn: OFF, route: "/transactions", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 360, group: "activity" } }),
-  spec("victvs-outlook", { defaultOn: OFF, nav: "/victvs", route: "/victvs", span: "sm:col-span-2 xl:col-span-1", grid: { widths: LIST, desktop: 4, estimate: 260, group: "ahead" } }),
+  spec("recent", { defaultOn: OFF, route: "/transactions", span: "sm:col-span-2", grid: { widths: ANY, desktop: 4, estimate: 360, group: "activity" } }),
+  spec("victvs-outlook", { defaultOn: OFF, nav: "/victvs", route: "/victvs", span: "sm:col-span-2 xl:col-span-1", grid: { widths: ANY, desktop: 4, estimate: 260, group: "ahead" } }),
   // each card's statement and limit, and what's owed in all (it took in Card
   // statements and Debts); off, as both were
-  spec("cards-debt", { defaultOn: OFF, route: "/cards", span: "sm:col-span-2", grid: { widths: LIST, desktop: 4, estimate: 380, group: "cards" } }),
+  spec("cards-debt", { defaultOn: OFF, route: "/cards", span: "sm:col-span-2", grid: { widths: ANY, desktop: 4, estimate: 380, group: "cards" } }),
   // a month, stepped back or ahead: its biggest incomes and expenses, its card
   // statements and its pace (it took in Month in & out, Statements by month
   // and This month); the whole row on Classic's grid
-  spec("month", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-4", grid: { widths: WIDE, desktop: 8, estimate: 560, group: "month" } }),
+  spec("month", { defaultOn: ON, route: "/reports", span: "sm:col-span-2 xl:col-span-4", grid: { widths: ANY, desktop: 8, estimate: 560, group: "month" } }),
 ] as const;
 
 export type CardId = (typeof CARD_SPECS)[number]["id"];

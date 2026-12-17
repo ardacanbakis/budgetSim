@@ -100,11 +100,13 @@ export function DashboardV2() {
   const stats = headlineStats(p, navHrefs)
     .map(statFor)
     .filter((s) => s != null) as Array<{ id: string; href: string; label: string; value: string; tone?: "pos" | "neg"; note?: string }>;
-  // three sit side by side from sm up; on a phone the third takes a row of its own
-  const statGrid = stats.length === 1 ? "grid-cols-1" : stats.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3";
+  // three sit side by side in a card wide enough for them; in a narrower one
+  // (a phone, or a quarter of a wide screen) the third takes a row of its own.
+  // The card's own width decides (a container query), not the screen's.
+  const statGrid = stats.length === 1 ? "grid-cols-1" : stats.length === 2 ? "grid-cols-2" : "grid-cols-2 @md:grid-cols-3";
 
   const headline = (
-    <Card className="h-full">
+    <Card className="@container h-full">
       <div className="px-[var(--ui-card-pad-x)] py-[calc(var(--ui-card-pad-y)*1.5)]">
         <div
           className="text-[length:var(--ui-head-size)] text-[color:var(--ui-head-color)]"
@@ -142,7 +144,7 @@ export function DashboardV2() {
               tone={s.tone}
               note={s.note}
               className={
-                stats.length === 3 && i === 2 ? "col-span-2 border-t border-[var(--edge-soft)] sm:col-span-1 sm:border-t-0" : undefined
+                stats.length === 3 && i === 2 ? "col-span-2 border-t border-[var(--edge-soft)] @md:col-span-1 @md:border-t-0" : undefined
               }
             />
           ))}

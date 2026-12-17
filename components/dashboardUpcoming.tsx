@@ -129,7 +129,8 @@ export function UpcomingCard({
               complete.mutate(tx.id);
             }}
           >
-            ✓ {t("dashboard.complete")}
+            {/* in a narrow card (a quarter of the row) the tick alone, so the name keeps its room */}
+            ✓ <span className="sr-only @sm:not-sr-only">{t("dashboard.complete")}</span>
           </Button>
         </li>
       );
@@ -178,7 +179,7 @@ export function UpcomingCard({
   };
 
   return (
-    <Card className={className}>
+    <Card className={`@container ${className ?? ""}`}>
       <CardHeader
         title={t("dashboard.upcoming")}
         action={

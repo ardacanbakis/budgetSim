@@ -52,9 +52,9 @@ test("a card's width and height change on the dashboard, pack, and survive a rel
 
   await page.getByRole("button", { name: /Edit layout/ }).click();
   await expect(page.getByText(/Editing the desktop layout/)).toBeVisible();
-  // a budgets list offers a quarter up to two thirds, not the whole row
+  // every card offers every width on a wide screen, a quarter to the whole row
   const widths = page.getByRole("group", { name: "Width of Budgets" }).getByRole("button");
-  await expect(widths).toHaveText(["¼", "⅓", "½", "⅔"]);
+  await expect(widths).toHaveText(["¼", "⅓", "½", "⅔", "¾", "Full"]);
   await page.getByRole("group", { name: "Width of Budgets" }).getByRole("button", { name: "Two thirds" }).click();
   await page.getByRole("combobox", { name: "Height of Budgets" }).selectOption("s");
   await expect(cell(page, "budgets")).toHaveAttribute("data-size", "8:s");
@@ -164,4 +164,97 @@ test("a tablet has its own layout, and a phone lays it out in one column", async
   await expect(cell(page, "monthly-flow")).toHaveCount(0);
   const grid = (await page.locator("[data-dashboard-grid]").boundingBox())!;
   expect(Math.abs((await box(page, "budgets")).width - grid.width)).toBeLessThan(2);
+});
+
+test("Settings draws the layout and it's worked on there: edges resize, a drag moves, a click picks", async ({ page }) => {
+  // tall enough that the whole drawing is on screen: the mouse can't reach past it
+  await enterCalm(page, 1600, 2400);
+  await page.goto("/settings?tab=dashboard");
+  const drawing = page.locator('[data-grid-preview="desktop"]');
+  const drawn = (id: string) => drawing.locator(`[data-preview-card="${id}"]`);
+  await expect(drawn("budgets")).toHaveAttribute("data-size", "4:fit", { timeout: 15_000 });
+  // nothing picked yet: the panel says how it works
+  await expect(page.locator("[data-editor-tips]")).toContainText("Drag a card onto another card's place");
+  const column = (await drawing.boundingBox())!.width / 12;
+  const scale = (await drawing.boundingBox())!.width / 1400;
+
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 8, from.y + 8, { steps: 3 });
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+  };
+  const middle = async (el: ReturnType<typeof drawn>) => {
+    const b = (await el.boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+
+  // the right edge, two columns on: a third becomes half, and shows it as it goes
+  const right = await middle(drawn("budgets").locator('[data-resize="right"]'));
+  await drag(right, { x: right.x + column * 2, y: right.y });
+  await expect(drawn("budgets")).toHaveAttribute("data-size", "6:fit");
+  await expect(drawn("budgets").locator("[data-size-text]")).toHaveText("½ · Fit");
+  await page.mouse.up();
+  await expect.poll(async () => (await storedProfile(page, "desktop"))?.sizes.budgets).toEqual({ w: 6, h: "fit" });
+  // and it's picked: the panel has its width
+  const panel = page.locator('[data-inspector="budgets"]');
+  await expect(panel.getByRole("group", { name: "Width of Budgets" }).getByRole("button", { name: "Half" })).toHaveAttribute("aria-pressed", "true");
+
+  // the bottom edge, well down: a fixed, tall height
+  const bottom = await middle(drawn("budgets").locator('[data-resize="bottom"]'));
+  await drag(bottom, { x: bottom.x, y: bottom.y + 260 * scale });
+  await page.mouse.up();
+  await expect.poll(async () => (await storedProfile(page, "desktop"))?.sizes.budgets).toEqual({ w: 6, h: "l" });
+
+  // a quarter, from the panel
+  await expect(panel.getByRole("group", { name: "Width of Budgets" }).getByRole("button")).toHaveText(["¼", "⅓", "½", "⅔", "¾", "Full"]);
+  await panel.getByRole("button", { name: "A quarter" }).click();
+  await expect(drawn("budgets")).toHaveAttribute("data-size", "3:l");
+  await expect.poll(async () => (await storedProfile(page, "desktop"))?.sizes.budgets).toEqual({ w: 3, h: "l" });
+
+  // a card dragged onto another's place takes it
+  await drag(await middle(drawn("goals")), await middle(drawn("accounts")));
+  await expect(drawn("accounts")).toHaveAttribute("data-drop-target", "");
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const p = await storedProfile(page, "desktop");
+      return p ? p.order.indexOf("goals") < p.order.indexOf("accounts") : false;
+    })
+    .toBe(true);
+
+  // ✕ takes a card off, and the tray puts it back, picked
+  await drawn("gold-lens").getByRole("button", { name: "Remove In gold" }).click();
+  await expect(drawn("gold-lens")).toHaveCount(0);
+  await page.locator('[data-add-card="gold-lens"]').click();
+  await expect(drawn("gold-lens")).toHaveAttribute("data-selected", "");
+  await expect(page.locator('[data-inspector="gold-lens"]')).toBeVisible();
+
+  // and the dashboard is laid out the same
+  await page.goto("/");
+  await expect(cell(page, "budgets")).toHaveAttribute("data-size", "3:l", { timeout: 15_000 });
+  const order = await page.locator("[data-dashboard-grid] > [data-card]").evaluateAll((els) => els.map((el) => el.getAttribute("data-card")));
+  expect(order.indexOf("goals")).toBeLessThan(order.indexOf("accounts"));
+  expect(order).toContain("gold-lens");
+});
+
+test("Settings' drawing works from the keyboard: Enter picks a card, the panel resizes and moves it", async ({ page }) => {
+  await enterCalm(page);
+  await page.goto("/settings?tab=dashboard");
+  const drawing = page.locator('[data-grid-preview="desktop"]');
+  await drawing.getByRole("button", { name: /^Goals, / }).focus();
+  await page.keyboard.press("Enter");
+  const panel = page.locator('[data-inspector="goals"]');
+  await expect(panel).toBeVisible();
+  await panel.getByRole("group", { name: "Height of Goals" }).getByRole("button", { name: "Medium" }).click();
+  await panel.getByRole("button", { name: "Earlier: Goals" }).click();
+  await expect.poll(async () => (await storedProfile(page, "desktop"))?.sizes.goals).toEqual({ w: 4, h: "m" });
+  const p = (await storedProfile(page, "desktop"))!;
+  expect(p.order.indexOf("goals")).toBeLessThan(p.order.indexOf("budgets"));
+  // the tablet's layout is its own: half or the whole row, and a note on the phone
+  await page.getByRole("tab", { name: /Tablet & phone/ }).click();
+  await expect(page.locator('[data-grid-preview="tablet"]')).toBeVisible();
+  await page.locator('[data-grid-preview="tablet"]').getByRole("button", { name: /^Goals, / }).click();
+  await expect(page.locator('[data-inspector="goals"]').getByRole("group", { name: "Width of Goals" }).getByRole("button")).toHaveText(["½", "Full"]);
+  await expect(page.getByText("On a phone the cards stack one under another")).toBeVisible();
 });

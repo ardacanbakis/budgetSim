@@ -332,11 +332,16 @@ test.describe("Version 2 dashboard", () => {
     await page.goto("/settings?tab=dashboard");
     await expect(page.getByRole("tab", { name: /Desktop/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText(/Not arranged yet/)).toBeVisible();
-    // the headline can't be turned off in this style; its figures are its options
-    await expect(page.getByRole("checkbox", { name: "Show Net worth" })).toBeDisabled();
-    await page.getByRole("checkbox", { name: "Show In gold" }).uncheck();
-    await page.getByRole("checkbox", { name: "Safe to spend", exact: true }).uncheck();
-    await page.getByRole("checkbox", { name: "Show Upcoming" }).uncheck();
+    // the layout is drawn, and worked on there: the headline can't be taken
+    // off in this style, and its figures are its options, in the panel
+    const drawing = page.locator('[data-grid-preview="desktop"]');
+    await expect(drawing.getByRole("button", { name: "Remove Net worth" })).toHaveCount(0);
+    await drawing.getByRole("button", { name: "Remove In gold" }).click();
+    await drawing.getByRole("button", { name: /^Net worth, / }).click();
+    await expect(page.locator('[data-inspector="net-worth"]')).toContainText("Always shown in this style");
+    await page.locator('[data-inspector="net-worth"]').getByRole("checkbox", { name: "Safe to spend", exact: true }).uncheck();
+    await drawing.getByRole("button", { name: "Remove Upcoming" }).click();
+    await drawing.getByRole("button", { name: /^Avg monthly spending, / }).click();
     await page.getByRole("button", { name: "Earlier: Avg monthly spending" }).click();
     await expect.poll(async () => (await storedLayout(page))?.profiles?.desktop?.hidden).toEqual(["gold-lens", "safe-to-spend", "upcoming"]);
     // Classic's choices, and the tablet's layout, are left as they were
@@ -433,7 +438,10 @@ test.describe("Upcoming", () => {
     // off the headline (one of its figures in this style), the row comes back;
     // and told to list everything, Upcoming has the statement again, with Pay
     await page.goto("/settings?tab=dashboard");
+    const drawing = page.locator("[data-grid-preview]");
+    await drawing.getByRole("button", { name: /^Net worth, / }).click();
     await page.getByRole("checkbox", { name: "Unpaid VICTVS", exact: true }).uncheck();
+    await drawing.getByRole("button", { name: /^Upcoming, / }).click();
     await page.getByRole("checkbox", { name: "Leave out what Needs attention already lists" }).uncheck();
     await page.goto("/");
     await expect(upcoming.locator("[data-upcoming=victvs]")).toContainText(/unpaid session/, { timeout: 15_000 });
