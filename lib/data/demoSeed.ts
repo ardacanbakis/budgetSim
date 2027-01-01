@@ -10,6 +10,7 @@ import {
   CardEstimate,
   Category,
   DateTimer,
+  JournalEntry,
   PinnedConversion,
   RateAlert,
   Goal,
@@ -49,6 +50,8 @@ export interface DemoStore {
   /** rate alerts and pinned conversions (absent in older sandboxes) */
   rateAlerts?: RateAlert[];
   pinnedConversions?: PinnedConversion[];
+  /** the journal (absent in older sandboxes) */
+  journal?: JournalEntry[];
 }
 
 const uuid = () =>
@@ -307,6 +310,18 @@ export function buildDemoSeed(): DemoStore {
     },
   ];
 
+  const journal: JournalEntry[] = [
+    {
+      id: uuid(),
+      entryDate: today,
+      title: "A quiet day",
+      body: "Coffee by the water, then an hour on the budget.\nCancelled a subscription I'd forgotten about.",
+      pinned: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+
   return {
     accounts,
     categories,
@@ -333,6 +348,7 @@ export function buildDemoSeed(): DemoStore {
     },
     snapshots,
     timers,
+    journal,
     // one alert still waiting, one pinned conversion, so the Gadgets page shows both
     rateAlerts: [
       {

@@ -17,6 +17,7 @@ import {
   NewPurchase,
   NewTemplate,
   NewRateAlert,
+  NewJournalEntry,
   NewTimer,
   NewTransaction,
   NewTransfer,
@@ -36,6 +37,7 @@ import {
   CardEstimate,
   Category,
   DateTimer,
+  JournalEntry,
   PinnedConversion,
   RateAlert,
   Goal,
@@ -694,6 +696,30 @@ export class DemoRepo implements Repo {
     this.save();
   }
 
+  async listJournal(): Promise<JournalEntry[]> {
+    return copy(this.store.journal ?? []);
+  }
+
+  async createJournalEntry(input: NewJournalEntry): Promise<JournalEntry> {
+    const now = new Date().toISOString();
+    const entry: JournalEntry = { id: uuid(), ...input, createdAt: now, updatedAt: now };
+    this.store.journal = [...(this.store.journal ?? []), entry];
+    this.save();
+    return copy(entry);
+  }
+
+  async updateJournalEntry(id: string, patch: Partial<NewJournalEntry>): Promise<void> {
+    const entry = (this.store.journal ?? []).find((e) => e.id === id);
+    if (!entry) throw new Error("This entry no longer exists.");
+    Object.assign(entry, patch, { updatedAt: new Date().toISOString() });
+    this.save();
+  }
+
+  async deleteJournalEntry(id: string): Promise<void> {
+    this.store.journal = (this.store.journal ?? []).filter((e) => e.id !== id);
+    this.save();
+  }
+
   async listRateAlerts(): Promise<RateAlert[]> {
     return copy(this.store.rateAlerts ?? []);
   }
@@ -1054,6 +1080,7 @@ export class DemoRepo implements Repo {
       timers: this.store.timers ?? [],
       rateAlerts: this.store.rateAlerts ?? [],
       pinnedConversions: this.store.pinnedConversions ?? [],
+      journal: this.store.journal ?? [],
     };
   }
 
@@ -1077,6 +1104,8 @@ export class DemoRepo implements Repo {
       timers: backup.timers ?? [],
       rateAlerts: backup.rateAlerts ?? [],
       pinnedConversions: backup.pinnedConversions ?? [],
+      // a backup from before the journal says nothing about it, so it stays
+      journal: backup.journal ?? this.store.journal ?? [],
     };
     this.save();
   }

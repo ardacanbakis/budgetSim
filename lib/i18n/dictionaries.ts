@@ -24,6 +24,7 @@ import * as reminders from "./reminders";
 import * as victvsForecast from "./victvsForecast";
 import * as remittance from "./remittance";
 import * as gadgets from "./gadgets";
+import * as journal from "./journal";
 import * as fixFile from "./fixFile";
 import * as assets from "./assets";
 import * as goldSale from "./goldSale";
@@ -587,6 +588,7 @@ export const en = {
   debts: debts.en,
   fixfile: fixFile.en,
   gadgets: gadgets.en,
+  journal: journal.en,
   income: income.en,
   converted: converted.en,
   middleman: middleman.en,
@@ -1894,6 +1896,7 @@ export const tr: Dictionary = {
   debts: debts.tr,
   fixfile: fixFile.tr,
   gadgets: gadgets.tr,
+  journal: journal.tr,
   income: income.tr,
   converted: converted.tr,
   middleman: middleman.tr,

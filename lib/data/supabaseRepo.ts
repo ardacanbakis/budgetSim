@@ -16,6 +16,7 @@ import {
   NewPurchase,
   NewTemplate,
   NewRateAlert,
+  NewJournalEntry,
   NewTimer,
   NewTransaction,
   NewTransfer,
@@ -30,6 +31,7 @@ import {
   Budget,
   CardEstimate,
   DateTimer,
+  JournalEntry,
   PinnedConversion,
   RateAlert,
   Category,
@@ -213,6 +215,20 @@ function throwIfMissing(error: { message: string; code?: string; details?: strin
 }
 
 const throwIfTimers = (error: Parameters<typeof throwIfMissing>[0]) => throwIfMissing(error, "0024_timers.sql");
+
+const throwIfJournal = (error: Parameters<typeof throwIfMissing>[0]) => throwIfMissing(error, "0028_journal.sql");
+
+function journalFromRow(r: Row): JournalEntry {
+  return {
+    id: r.id,
+    entryDate: r.entry_date,
+    title: r.title,
+    body: r.body,
+    pinned: r.pinned,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
 
 function rateAlertFromRow(r: Row): RateAlert {
   return {
@@ -1061,6 +1077,44 @@ export class SupabaseRepo implements Repo {
     throwIfTimers(error);
   }
 
+  async listJournal(): Promise<JournalEntry[]> {
+    try {
+      return (await this.all("journal_entries", (q) => q.order("entry_date", { ascending: false }))).map(journalFromRow);
+    } catch (err) {
+      // migration 0028 not run yet: an empty journal. Any other failure is
+      // passed on, so entries that couldn't be read never look like none
+      // (least of all in a backup).
+      if (describeError(err).kind === "needsMigration") return [];
+      throw err;
+    }
+  }
+
+  async createJournalEntry(input: NewJournalEntry): Promise<JournalEntry> {
+    const { data, error } = await this.db
+      .from("journal_entries")
+      .insert({ user_id: this.userId, entry_date: input.entryDate, title: input.title, body: input.body, pinned: input.pinned })
+      .select()
+      .single();
+    throwIfJournal(error);
+    return journalFromRow(data!);
+  }
+
+  async updateJournalEntry(id: string, patch: Partial<NewJournalEntry>): Promise<void> {
+    const row: Row = { updated_at: new Date().toISOString() };
+    if (patch.entryDate !== undefined) row.entry_date = patch.entryDate;
+    if (patch.title !== undefined) row.title = patch.title;
+    if (patch.body !== undefined) row.body = patch.body;
+    if (patch.pinned !== undefined) row.pinned = patch.pinned;
+    // single(): an entry deleted on another device is an error, not a save that wrote nothing
+    const { error } = await this.db.from("journal_entries").update(row).eq("id", id).select("id").single();
+    throwIfJournal(error);
+  }
+
+  async deleteJournalEntry(id: string): Promise<void> {
+    const { error } = await this.db.from("journal_entries").delete().eq("id", id);
+    throwIfJournal(error);
+  }
+
   async listRateAlerts(): Promise<RateAlert[]> {
     const { data, error } = await this.db.from("rate_alerts").select("*").order("created_at");
     // migration 0025 not run yet: no alerts, and nothing else depends on them
@@ -1558,6 +1612,17 @@ export class SupabaseRepo implements Repo {
   }
 
   async deleteAllData(): Promise<void> {
+    await this.deleteJournal();
+    await this.deleteAllButJournal();
+  }
+
+  /** every journal entry; a database without migration 0028 has none */
+  private async deleteJournal(): Promise<void> {
+    const { error } = await this.db.from("journal_entries").delete().eq("user_id", this.userId);
+    if (error && describeError(toDbError(error)).kind !== "needsMigration") throw toDbError(error);
+  }
+
+  private async deleteAllButJournal(): Promise<void> {
     // FK cascades wipe dependents when accounts go; clear the rest explicitly.
     for (const table of ["transactions", "purchases", "budgets", "goals", "net_worth_snapshots", "victvs_sessions", "victvs_payouts", "loans", "recurring_templates", "accounts", "categories", "user_settings"]) {
       const { error } = await this.db.from(table).delete().eq("user_id", this.userId);
@@ -1575,7 +1640,7 @@ export class SupabaseRepo implements Repo {
   }
 
   async exportAll(): Promise<BackupFile> {
-    const [accounts, categories, transactions, templates, victvsSessions, victvsPayouts, loans, purchases, budgets, goals, snapshots, activity, cardEstimates, timers, rateAlerts, pinnedConversions] =
+    const [accounts, categories, transactions, templates, victvsSessions, victvsPayouts, loans, purchases, budgets, goals, snapshots, activity, cardEstimates, timers, rateAlerts, pinnedConversions, journal] =
       await Promise.all([
         this.listAccounts(),
         this.listCategories(),
@@ -1593,6 +1658,7 @@ export class SupabaseRepo implements Repo {
         this.listTimers(),
         this.listRateAlerts(),
         this.listPinnedConversions(),
+        this.listJournal(),
       ]);
     return {
       app: "renovator",
@@ -1614,6 +1680,7 @@ export class SupabaseRepo implements Repo {
       timers,
       rateAlerts,
       pinnedConversions,
+      journal,
     };
   }
 
@@ -1664,7 +1731,14 @@ export class SupabaseRepo implements Repo {
       const { error } = await this.db.from("rate_alerts").select("id").limit(0);
       throwIfMissing(error, "0025_rate_gadgets.sql");
     }
-    await this.deleteAllData();
+    // and the journal (0028)
+    if (backup.journal?.length) {
+      const { error } = await this.db.from("journal_entries").select("id").limit(0);
+      throwIfJournal(error);
+    }
+    await this.deleteAllButJournal();
+    // a backup from before the journal says nothing about it, so it stays
+    if (backup.journal) await this.deleteJournal();
     const u = this.userId;
     const insert = async (table: string, rows: Row[]) => {
       if (!rows.length) return;
@@ -1761,6 +1835,10 @@ export class SupabaseRepo implements Repo {
     })));
     await insert("pinned_conversions", (backup.pinnedConversions ?? []).map((p) => ({
       id: p.id, user_id: u, from_unit: p.fromUnit, to_unit: p.toUnit, amount: p.amount, created_at: p.createdAt,
+    })));
+    await insert("journal_entries", (backup.journal ?? []).map((e) => ({
+      id: e.id, user_id: u, entry_date: e.entryDate, title: e.title, body: e.body, pinned: e.pinned,
+      created_at: e.createdAt, updated_at: e.updatedAt,
     })));
     // history last, and best effort: a database without migration 0018 restores everything else
     if (backup.activity?.length) {
