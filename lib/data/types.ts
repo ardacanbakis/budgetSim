@@ -321,6 +321,20 @@ export interface DateTimer {
   createdAt: string;
 }
 
+/** A note in the journal, a tab of the Gadgets page (migration 0028). */
+export interface JournalEntry {
+  id: string;
+  /** yyyy-mm-dd: the day it's about, not always the day it was written */
+  entryDate: string;
+  /** may be empty, as may the body, but not both */
+  title: string;
+  /** plain text, line breaks kept */
+  body: string;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
  * A rate alert on the Gadgets page (migration 0025; lib/domain/rateAlerts.ts):
  * fires once, the first time a live rate meets it.

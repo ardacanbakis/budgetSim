@@ -25,6 +25,7 @@ export const KEYS = {
   activity: ["activity"] as const,
   cardEstimates: ["card-estimates"] as const,
   timers: ["timers"] as const,
+  journal: ["journal"] as const,
   rateAlerts: ["rate-alerts"] as const,
   pinnedConversions: ["pinned-conversions"] as const,
 };
@@ -45,6 +46,12 @@ export function usePinnedConversions() {
 export function useTimers() {
   const repo = useRepo();
   return useQuery({ queryKey: KEYS.timers, queryFn: () => repo.listTimers() });
+}
+
+/** The journal, a tab of the Gadgets page (lib/ui/journal.ts orders and searches it). */
+export function useJournal() {
+  const repo = useRepo();
+  return useQuery({ queryKey: KEYS.journal, queryFn: () => repo.listJournal() });
 }
 
 /** What you expect each card's statements to be (lib/domain/cards.ts reads them through the book). */

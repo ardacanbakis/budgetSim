@@ -11,6 +11,7 @@ import {
   CardEstimate,
   Category,
   DateTimer,
+  JournalEntry,
   PinnedConversion,
   RateAlert,
   Frequency,
@@ -182,6 +183,8 @@ export interface NewLoan {
   templateId?: string | null;
 }
 
+export type NewJournalEntry = Pick<JournalEntry, "entryDate" | "title" | "body" | "pinned">;
+
 export type NewTimer = Pick<DateTimer, "name" | "kind" | "targetAt">;
 export type NewRateAlert = Pick<RateAlert, "fromUnit" | "toUnit" | "direction" | "threshold">;
 
@@ -334,6 +337,12 @@ export interface Repo {
   updateTimer(id: string, patch: Partial<NewTimer>): Promise<void>;
   deleteTimer(id: string): Promise<void>;
 
+  /** the journal (migration 0028; empty without it) */
+  listJournal(): Promise<JournalEntry[]>;
+  createJournalEntry(input: NewJournalEntry): Promise<JournalEntry>;
+  updateJournalEntry(id: string, patch: Partial<NewJournalEntry>): Promise<void>;
+  deleteJournalEntry(id: string): Promise<void>;
+
   /** rate alerts and pinned conversions (migration 0025; none without it) */
   listRateAlerts(): Promise<RateAlert[]>;
   createRateAlert(input: NewRateAlert): Promise<RateAlert>;
@@ -373,7 +382,10 @@ export interface Repo {
 
   /** full backup of every table, camelCase, version-tagged */
   exportAll(): Promise<BackupFile>;
-  /** replaces ALL data with the backup's contents */
+  /**
+   * replaces ALL data with the backup's contents, except that a backup made
+   * before the journal existed leaves the journal as it is
+   */
   importAll(backup: BackupFile): Promise<void>;
 }
 
@@ -401,6 +413,8 @@ export interface BackupFile {
   /** rate alerts and pinned conversions; absent in backups made before them */
   rateAlerts?: RateAlert[];
   pinnedConversions?: PinnedConversion[];
+  /** the journal; absent in backups made before it */
+  journal?: JournalEntry[];
 }
 
 export function isBackupFile(data: unknown): data is BackupFile {

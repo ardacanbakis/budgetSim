@@ -87,6 +87,13 @@ export function CommandPalette({
       hint: t("palette.page"),
       run: go("/planner?tab=loan"),
     });
+    // a tab of Gadgets
+    pages.push({
+      id: "nav:/gadgets?tab=journal",
+      label: t("journal.title"),
+      hint: t("palette.page"),
+      run: go("/gadgets?tab=journal"),
+    });
     // Debt is a view of the Portfolio now
     pages.push({
       id: "nav:/accounts?view=debts",

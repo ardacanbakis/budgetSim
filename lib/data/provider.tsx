@@ -35,6 +35,7 @@ import {
   UiVersion,
   versionOf,
 } from "@/lib/ui/style";
+import { storeDraft } from "@/lib/ui/journal";
 import { AuthIdentity, authChange } from "./authSession";
 import { DemoRepo } from "./demoRepo";
 import { withActivityLog } from "./activityLog";
@@ -225,6 +226,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     window.localStorage.removeItem(MODE_KEY);
+    // an unsaved journal entry isn't for whoever signs in next
+    storeDraft("demo", null);
+    storeDraft("supabase", null);
     // recorded first, so the SIGNED_OUT this causes is recognised as handled
     signedIn.current = { userId: null, email: null };
     // this device only: the default "global" scope signed every device out
