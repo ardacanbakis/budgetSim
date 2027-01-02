@@ -77,7 +77,7 @@ const more = (page: Page, name: RegExp) => page.getByRole("button", { name });
 /** Plan's picker: its buttons each on one line, and nothing wider than the screen. */
 async function segmentFits(page: Page, width: number) {
   const buttons = await plan(page).getByRole("button").all();
-  expect(buttons).toHaveLength(2);
+  expect(buttons).toHaveLength(3);
   for (const b of buttons) {
     const lines = await b.evaluate((el) => {
       const range = document.createRange();

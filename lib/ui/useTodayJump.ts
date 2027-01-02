@@ -47,22 +47,34 @@ export function useTodayJump(el: HTMLElement | null, topVar: string, entered: Re
 
   useEffect(() => {
     if (!el || entered.current) return;
-    const centre = () => el.scrollIntoView({ block: "center", behavior: "auto" });
+    let put: { y: number; height: number } | null = null;
+    const centre = () => {
+      el.scrollIntoView({ block: "center", behavior: "auto" });
+      put = { y: window.scrollY, height: document.documentElement.scrollHeight };
+    };
+    // a scroll with the page no taller or shorter than we left it is yours, however it was made:
+    // a scrollbar dragged or the iPad's status bar tapped sends no touch or wheel
+    const scrolled = () => {
+      if (put && document.documentElement.scrollHeight === put.height && Math.abs(window.scrollY - put.y) > 2) stop();
+    };
     const touched = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     const watcher = new ResizeObserver(centre);
     const stop = () => {
       entered.current = true;
       watcher.disconnect();
       window.clearTimeout(timer);
+      window.removeEventListener("scroll", scrolled);
       for (const type of touched) window.removeEventListener(type, stop, true);
     };
     const timer = window.setTimeout(stop, SETTLE_MS);
     for (const type of touched) window.addEventListener(type, stop, { capture: true, passive: true });
+    window.addEventListener("scroll", scrolled, { passive: true });
     // observing reports once straight away, a frame after the page is in place
     watcher.observe(document.body);
     return () => {
       watcher.disconnect();
       window.clearTimeout(timer);
+      window.removeEventListener("scroll", scrolled);
       for (const type of touched) window.removeEventListener(type, stop, true);
     };
   }, [el, entered]);
