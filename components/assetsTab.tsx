@@ -12,6 +12,7 @@ import { Currency, CURRENCY_META, formatAmount } from "@/lib/domain/currencies";
 import { goldRatiosOf } from "@/lib/domain/gold";
 import { RateHistory } from "@/lib/domain/rateHistory";
 import { todayISO } from "@/lib/domain/recurrence";
+import { PageCanvas, PageCanvasState } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { ASSETS_MONTHS_KEY, useLocalChoice } from "@/lib/prefs";
 
@@ -61,7 +62,7 @@ async function getJson<T>(url: string): Promise<T> {
  * Gold has no public history source here, so its past rests on your own
  * snapshots, and a month the rates don't reach is marked.
  */
-export function AssetsTab() {
+export function AssetsTab({ canvas }: { canvas: PageCanvasState }) {
   const { t, locale } = useI18n();
   const { displayCurrency } = useApp();
   const accounts = useAccounts();
@@ -151,258 +152,276 @@ export function AssetsTab() {
 
   const anyEstimated = held.some((timeline) => timeline.estimated);
 
-  return (
-    <div className="space-y-4" data-assets>
-      <Card>
-        <CardHeader
-          title={mode === "value" ? t("assets.chartValue", { currency: displayCurrency }) : t("assets.chartAmount")}
-          action={
-            <div className="no-print flex flex-wrap items-center gap-2">
-              <Segmented<Mode>
-                label={t("assets.mode")}
-                value={mode}
-                options={MODES.map((m) => ({ value: m, label: t(m === "value" ? "assets.modeValue" : "assets.modeAmount") }))}
-                onChange={setMode}
-                fit
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const chart = (
+    <Card>
+      <CardHeader
+        title={mode === "value" ? t("assets.chartValue", { currency: displayCurrency }) : t("assets.chartAmount")}
+        action={
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <Segmented<Mode>
+              label={t("assets.mode")}
+              value={mode}
+              options={MODES.map((m) => ({ value: m, label: t(m === "value" ? "assets.modeValue" : "assets.modeAmount") }))}
+              onChange={setMode}
+              fit
+            />
+            <Segmented<Window>
+              label={t("assets.window")}
+              value={windowChoice}
+              options={WINDOWS.map((w) => ({ value: w, label: t("assets.months", { count: w }) }))}
+              onChange={setWindow}
+              fit
+            />
+          </div>
+        }
+      />
+      <div className="space-y-2 p-3">
+        <p className="max-w-3xl text-xs text-zinc-500">{t("assets.intro")}</p>
+        {mode === "amount" ? (
+          <AssetPicker assets={held} value={asset.currency} onChange={setPicked} label={t("assets.pickAsset")} name={name} />
+        ) : held.length > 1 ? (
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-500">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-teal-600"
+              checked={showTotal}
+              onChange={(e) => setShowTotal(e.target.checked)}
+            />
+            {t("assets.total")}
+          </label>
+        ) : null}
+        <div className="h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData} margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
+              <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
+              <YAxis
+                tick={{ fontSize: 11, fill: "var(--viz-muted)" }}
+                tickLine={false}
+                axisLine={false}
+                width={70}
+                tickFormatter={(v: number) => compact(v)}
               />
-              <Segmented<Window>
-                label={t("assets.window")}
-                value={windowChoice}
-                options={WINDOWS.map((w) => ({ value: w, label: t("assets.months", { count: w }) }))}
-                onChange={setWindow}
-                fit
+              <Tooltip
+                contentStyle={tooltipStyle}
+                formatter={(v, key) =>
+                  mode === "value" ? fmt(Number(v)) : formatAmount(Number(v), key === "__total" ? displayCurrency : asset.currency, locale)
+                }
               />
-            </div>
-          }
-        />
-        <div className="space-y-2 p-3">
-          <p className="max-w-3xl text-xs text-zinc-500">{t("assets.intro")}</p>
-          {mode === "amount" ? (
-            <AssetPicker assets={held} value={asset.currency} onChange={setPicked} label={t("assets.pickAsset")} name={name} />
-          ) : held.length > 1 ? (
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-500">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-teal-600"
-                checked={showTotal}
-                onChange={(e) => setShowTotal(e.target.checked)}
-              />
-              {t("assets.total")}
-            </label>
-          ) : null}
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
-                <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
-                <YAxis
-                  tick={{ fontSize: 11, fill: "var(--viz-muted)" }}
-                  tickLine={false}
-                  axisLine={false}
-                  width={70}
-                  tickFormatter={(v: number) => compact(v)}
-                />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(v, key) =>
-                    mode === "value" ? fmt(Number(v)) : formatAmount(Number(v), key === "__total" ? displayCurrency : asset.currency, locale)
-                  }
-                />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                {mode === "value" ? (
-                  held.map((timeline) => (
-                    <Line
-                      key={timeline.currency}
-                      type="monotone"
-                      dataKey={timeline.currency}
-                      name={name(timeline.currency)}
-                      stroke={CURRENCY_SLOT[timeline.currency]}
-                      strokeWidth={2}
-                      dot={false}
-                      connectNulls
-                      isAnimationActive={false}
-                      activeDot={{ r: 4 }}
-                    />
-                  ))
-                ) : (
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              {mode === "value" ? (
+                held.map((timeline) => (
                   <Line
+                    key={timeline.currency}
                     type="monotone"
-                    dataKey={asset.currency}
-                    name={name(asset.currency)}
-                    stroke={CURRENCY_SLOT[asset.currency]}
+                    dataKey={timeline.currency}
+                    name={name(timeline.currency)}
+                    stroke={CURRENCY_SLOT[timeline.currency]}
                     strokeWidth={2}
                     dot={false}
                     connectNulls
                     isAnimationActive={false}
                     activeDot={{ r: 4 }}
                   />
-                )}
-                {mode === "value" && showTotal && held.length > 1 ? (
-                  <Line
-                    type="monotone"
-                    dataKey="__total"
-                    name={t("assets.total")}
-                    stroke={TOTAL_SLOT}
-                    strokeWidth={2}
-                    strokeDasharray="4 3"
-                    dot={false}
-                    connectNulls
-                    isAnimationActive={false}
-                  />
-                ) : null}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+                ))
+              ) : (
+                <Line
+                  type="monotone"
+                  dataKey={asset.currency}
+                  name={name(asset.currency)}
+                  stroke={CURRENCY_SLOT[asset.currency]}
+                  strokeWidth={2}
+                  dot={false}
+                  connectNulls
+                  isAnimationActive={false}
+                  activeDot={{ r: 4 }}
+                />
+              )}
+              {mode === "value" && showTotal && held.length > 1 ? (
+                <Line
+                  type="monotone"
+                  dataKey="__total"
+                  name={t("assets.total")}
+                  stroke={TOTAL_SLOT}
+                  strokeWidth={2}
+                  strokeDasharray="4 3"
+                  dot={false}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              ) : null}
+            </LineChart>
+          </ResponsiveContainer>
         </div>
-      </Card>
-
-      {/* what each asset did over the window: the amount, the value, and the split */}
-      <Card>
-        <CardHeader title={t("assets.summary", { count: months, currency: displayCurrency })} />
-        <div className="overflow-x-auto p-2">
-          <table className="stack-sm sticky-head w-full text-sm tabular-nums">
-            <thead>
-              <tr className="text-left text-xs text-zinc-400">
-                <th className="px-2 py-1 font-medium">{t("assets.asset")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.held")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.value")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.change")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.moneyIn")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.priceMove")}</th>
-                {QUOTES.map((quote) => (
-                  <th key={quote} className="px-2 py-1 text-right font-medium">
-                    {t("assets.vs", { quote })}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {held.map((timeline) => {
-                const { summary } = timeline;
-                const change = summary.endValue != null && summary.startValue != null ? summary.endValue - summary.startValue : null;
-                return (
-                  <tr
-                    key={timeline.currency}
-                    className="border-t border-zinc-100 dark:border-zinc-800"
-                    data-asset={timeline.currency}
-                    data-held={summary.endQty}
-                    data-value={summary.endValue ?? ""}
-                    data-change={change ?? ""}
-                    data-flow={summary.endValue != null ? summary.flow : ""}
-                    data-reval={summary.endValue != null ? summary.revaluation : ""}
-                    data-pct-try={summary.price.TRY?.pct ?? ""}
-                    data-pct-usd={summary.price.USD?.pct ?? ""}
-                  >
-                    <td className="px-2 py-1.5 font-medium" data-label={t("assets.asset")}>
-                      <span className="flex items-center gap-1.5">
-                        <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CURRENCY_SLOT[timeline.currency] }} />
-                        {name(timeline.currency)}
-                        {timeline.estimated ? <span title={t("assets.estimated")}>{ESTIMATE_MARK}</span> : null}
+      </div>
+    </Card>
+  );
+  // what each asset did over the window: the amount, the value, and the split
+  const summary = (
+    <Card>
+      <CardHeader title={t("assets.summary", { count: months, currency: displayCurrency })} />
+      <div className="overflow-x-auto p-2">
+        <table className="stack-sm sticky-head w-full text-sm tabular-nums">
+          <thead>
+            <tr className="text-left text-xs text-zinc-400">
+              <th className="px-2 py-1 font-medium">{t("assets.asset")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.held")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.value")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.change")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.moneyIn")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.priceMove")}</th>
+              {QUOTES.map((quote) => (
+                <th key={quote} className="px-2 py-1 text-right font-medium">
+                  {t("assets.vs", { quote })}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {held.map((timeline) => {
+              const { summary } = timeline;
+              const change = summary.endValue != null && summary.startValue != null ? summary.endValue - summary.startValue : null;
+              return (
+                <tr
+                  key={timeline.currency}
+                  className="border-t border-zinc-100 dark:border-zinc-800"
+                  data-asset={timeline.currency}
+                  data-held={summary.endQty}
+                  data-value={summary.endValue ?? ""}
+                  data-change={change ?? ""}
+                  data-flow={summary.endValue != null ? summary.flow : ""}
+                  data-reval={summary.endValue != null ? summary.revaluation : ""}
+                  data-pct-try={summary.price.TRY?.pct ?? ""}
+                  data-pct-usd={summary.price.USD?.pct ?? ""}
+                >
+                  <td className="px-2 py-1.5 font-medium" data-label={t("assets.asset")}>
+                    <span className="flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CURRENCY_SLOT[timeline.currency] }} />
+                      {name(timeline.currency)}
+                      {timeline.estimated ? <span title={t("assets.estimated")}>{ESTIMATE_MARK}</span> : null}
+                    </span>
+                    {timeline.accountIds.length > 1 ? (
+                      <span className="block text-xs font-normal text-zinc-400">
+                        {timeline.accountIds.map((id) => accountName.get(id) ?? "—").join(" · ")}
                       </span>
-                      {timeline.accountIds.length > 1 ? (
-                        <span className="block text-xs font-normal text-zinc-400">
-                          {timeline.accountIds.map((id) => accountName.get(id) ?? "—").join(" · ")}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-1.5 text-right" data-label={t("assets.held")}>
-                      {formatAmount(summary.endQty, timeline.currency, locale)}
-                      {summary.endQty !== summary.startQty ? (
-                        <span className="block text-xs text-zinc-400">{formatAmount(summary.startQty, timeline.currency, locale)} →</span>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-1.5 text-right font-medium" data-label={t("assets.value")}>
-                      {summary.endValue != null ? fmt(summary.endValue) : t("assets.noRate")}
-                    </td>
-                    <td className={`px-2 py-1.5 text-right font-medium ${change != null ? tone(change) : ""}`} data-label={t("assets.change")}>
-                      {change != null ? signed(change) : "—"}
-                      {summary.valuePct != null ? <span className="block text-xs font-normal text-zinc-400">{pct(summary.valuePct)}</span> : null}
-                    </td>
-                    <td className="px-2 py-1.5 text-right" data-label={t("assets.moneyIn")}>
-                      {summary.endValue != null ? <span className={tone(summary.flow)}>{signed(summary.flow)}</span> : "—"}
-                    </td>
-                    <td className="px-2 py-1.5 text-right" data-label={t("assets.priceMove")}>
-                      {summary.endValue != null ? <span className={tone(summary.revaluation)}>{signed(summary.revaluation)}</span> : "—"}
-                    </td>
-                    {QUOTES.map((quote) => {
-                      const price = timeline.currency === quote ? undefined : summary.price[quote];
-                      return (
-                        <td key={quote} className="px-2 py-1.5 text-right" data-label={t("assets.vs", { quote })}>
-                          {price ? (
-                            <>
-                              <span className={tone(price.pct)}>{pct(price.pct)}</span>
-                              <span className="block text-xs text-zinc-400">
-                                {unitPrice(price.start)} → {unitPrice(price.end)}
-                              </span>
-                            </>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* one asset, month by month */}
-      <Card>
-        <CardHeader
-          title={t("assets.detail", { asset: name(asset.currency) })}
-          action={<AssetPicker assets={held} value={asset.currency} onChange={setPicked} label={t("assets.pickAsset")} name={name} />}
-        />
-        <div className="overflow-x-auto p-2">
-          <table className="stack-sm sticky-head w-full text-sm tabular-nums" data-asset-months={asset.currency}>
-            <thead>
-              <tr className="text-left text-xs text-zinc-400">
-                <th className="px-2 py-1 font-medium">{t("assets.month")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.held")}</th>
-                <th className="px-2 py-1 text-right font-medium">{`${t("assets.unitPrice")} (${displayCurrency})`}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.value")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.change")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.moneyIn")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("assets.priceMove")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...asset.months].reverse().map((row) => (
-                <tr key={row.month} className="border-t border-zinc-100 dark:border-zinc-800">
-                  <td className="px-2 py-1.5 font-medium" data-label={t("assets.month")}>
-                    {row.month}
-                    {row.estimated ? <span title={t("assets.estimated")}> {ESTIMATE_MARK}</span> : null}
+                    ) : null}
                   </td>
                   <td className="px-2 py-1.5 text-right" data-label={t("assets.held")}>
-                    {formatAmount(row.qty, asset.currency, locale)}
-                  </td>
-                  <td className="px-2 py-1.5 text-right text-zinc-500" data-label={t("assets.unitPrice")}>
-                    {row.price != null ? unitPrice(row.price) : "—"}
+                    {formatAmount(summary.endQty, timeline.currency, locale)}
+                    {summary.endQty !== summary.startQty ? (
+                      <span className="block text-xs text-zinc-400">{formatAmount(summary.startQty, timeline.currency, locale)} →</span>
+                    ) : null}
                   </td>
                   <td className="px-2 py-1.5 text-right font-medium" data-label={t("assets.value")}>
-                    {row.value != null ? fmt(row.value) : "—"}
+                    {summary.endValue != null ? fmt(summary.endValue) : t("assets.noRate")}
                   </td>
-                  <td className={`px-2 py-1.5 text-right ${row.change != null ? tone(row.change) : ""}`} data-label={t("assets.change")}>
-                    {row.change != null ? signed(row.change) : "—"}
+                  <td className={`px-2 py-1.5 text-right font-medium ${change != null ? tone(change) : ""}`} data-label={t("assets.change")}>
+                    {change != null ? signed(change) : "—"}
+                    {summary.valuePct != null ? <span className="block text-xs font-normal text-zinc-400">{pct(summary.valuePct)}</span> : null}
                   </td>
                   <td className="px-2 py-1.5 text-right" data-label={t("assets.moneyIn")}>
-                    {row.flow != null ? <span className={tone(row.flow)}>{signed(row.flow)}</span> : "—"}
+                    {summary.endValue != null ? <span className={tone(summary.flow)}>{signed(summary.flow)}</span> : "—"}
                   </td>
                   <td className="px-2 py-1.5 text-right" data-label={t("assets.priceMove")}>
-                    {row.revaluation != null ? <span className={tone(row.revaluation)}>{signed(row.revaluation)}</span> : "—"}
+                    {summary.endValue != null ? <span className={tone(summary.revaluation)}>{signed(summary.revaluation)}</span> : "—"}
                   </td>
+                  {QUOTES.map((quote) => {
+                    const price = timeline.currency === quote ? undefined : summary.price[quote];
+                    return (
+                      <td key={quote} className="px-2 py-1.5 text-right" data-label={t("assets.vs", { quote })}>
+                        {price ? (
+                          <>
+                            <span className={tone(price.pct)}>{pct(price.pct)}</span>
+                            <span className="block text-xs text-zinc-400">
+                              {unitPrice(price.start)} → {unitPrice(price.end)}
+                            </span>
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="space-y-1 px-4 pb-4 text-xs text-zinc-500">
-          {asset.summary.endValue == null ? <p>{t("assets.noRateNote", { asset: name(asset.currency) })}</p> : null}
-          {anyEstimated ? <p>{t("assets.estimatedNote", { mark: ESTIMATE_MARK })}</p> : null}
-        </div>
-      </Card>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+  // one asset, month by month
+  const detail = (
+    <Card>
+      <CardHeader
+        title={t("assets.detail", { asset: name(asset.currency) })}
+        action={<AssetPicker assets={held} value={asset.currency} onChange={setPicked} label={t("assets.pickAsset")} name={name} />}
+      />
+      <div className="overflow-x-auto p-2">
+        <table className="stack-sm sticky-head w-full text-sm tabular-nums" data-asset-months={asset.currency}>
+          <thead>
+            <tr className="text-left text-xs text-zinc-400">
+              <th className="px-2 py-1 font-medium">{t("assets.month")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.held")}</th>
+              <th className="px-2 py-1 text-right font-medium">{`${t("assets.unitPrice")} (${displayCurrency})`}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.value")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.change")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.moneyIn")}</th>
+              <th className="px-2 py-1 text-right font-medium">{t("assets.priceMove")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...asset.months].reverse().map((row) => (
+              <tr key={row.month} className="border-t border-zinc-100 dark:border-zinc-800">
+                <td className="px-2 py-1.5 font-medium" data-label={t("assets.month")}>
+                  {row.month}
+                  {row.estimated ? <span title={t("assets.estimated")}> {ESTIMATE_MARK}</span> : null}
+                </td>
+                <td className="px-2 py-1.5 text-right" data-label={t("assets.held")}>
+                  {formatAmount(row.qty, asset.currency, locale)}
+                </td>
+                <td className="px-2 py-1.5 text-right text-zinc-500" data-label={t("assets.unitPrice")}>
+                  {row.price != null ? unitPrice(row.price) : "—"}
+                </td>
+                <td className="px-2 py-1.5 text-right font-medium" data-label={t("assets.value")}>
+                  {row.value != null ? fmt(row.value) : "—"}
+                </td>
+                <td className={`px-2 py-1.5 text-right ${row.change != null ? tone(row.change) : ""}`} data-label={t("assets.change")}>
+                  {row.change != null ? signed(row.change) : "—"}
+                </td>
+                <td className="px-2 py-1.5 text-right" data-label={t("assets.moneyIn")}>
+                  {row.flow != null ? <span className={tone(row.flow)}>{signed(row.flow)}</span> : "—"}
+                </td>
+                <td className="px-2 py-1.5 text-right" data-label={t("assets.priceMove")}>
+                  {row.revaluation != null ? <span className={tone(row.revaluation)}>{signed(row.revaluation)}</span> : "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="space-y-1 px-4 pb-4 text-xs text-zinc-500">
+        {asset.summary.endValue == null ? <p>{t("assets.noRateNote", { asset: name(asset.currency) })}</p> : null}
+        {anyEstimated ? <p>{t("assets.estimatedNote", { mark: ESTIMATE_MARK })}</p> : null}
+      </div>
+    </Card>
+  );
+
+  return (
+    <div className="space-y-4" data-assets>
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          { id: "chart", label: t("assets.title"), w: 12, node: chart },
+          { id: "summary", label: t("pageLayout.assetsTable"), w: 12, node: summary },
+          { id: "detail", label: t("pageLayout.details"), w: 12, node: detail },
+        ]}
+      >
+        {chart}
+        {summary}
+        {detail}
+      </PageCanvas>
     </div>
   );
 }

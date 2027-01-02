@@ -9,6 +9,7 @@ import { RateTicker } from "@/components/rateTicker";
 import { AttentionNotice } from "@/components/attention";
 import { RateAlertBanner, RateAlertWatcher } from "@/components/rateAlertWatcher";
 import { CommandPalette } from "@/components/commandPalette";
+import { Logo } from "@/components/logo";
 import { navTitleKey, visibleNav } from "@/components/shell.nav";
 import { Select, Spinner } from "@/components/ui";
 import { TransactionModal } from "@/components/transactionModal";
@@ -220,6 +221,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const titleKey = navTitleKey(pathname);
   const headerRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
 
   // Sticky table headers have to stop below this bar, and the bar's height
   // moves with the ticker, the demo banner and the due nudge — so measure it
@@ -229,6 +231,18 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
     if (!el) return;
     const publish = () =>
       document.documentElement.style.setProperty("--app-header-h", `${el.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // What sits above the sidebar (the demo banner, a failed sync) pushes it down
+  // by that much until the page is scrolled, and its last entries off the
+  // screen with it; so it keeps that much clear at the bottom.
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const publish = () => document.documentElement.style.setProperty("--app-strip-h", `${el.offsetHeight}px`);
     publish();
     const observer = new ResizeObserver(publish);
     observer.observe(el);
@@ -304,6 +318,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      <div ref={stripRef}>
       <Bootstrapper />
       <RateAlertWatcher />
       {isDemo ? (
@@ -314,6 +329,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       ) : null}
+      </div>
 
       <div className="flex w-full">
         {/* sidebar — desktop & ultrawide */}
@@ -324,7 +340,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
             if ((e.target as HTMLElement).closest("a, button")) return;
             toggleRail();
           }}
-          className={`sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-r border-[var(--edge)] py-4 md:flex ${
+          className={`sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-r border-[var(--edge)] pb-[calc(1rem+env(safe-area-inset-bottom)+var(--app-slack)+var(--app-strip-h,0px))] pt-[max(1rem,env(safe-area-inset-top))] supports-[height:100dvh]:h-dvh md:flex ${
             railed ? "w-16 px-2" : "w-56 px-3"
           }`}
         >
@@ -341,14 +357,16 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
           </button>
           <Link
             href={home}
-            className={`mb-6 text-lg font-bold tracking-tight text-teal-700 dark:text-teal-400 ${
-              railed ? "text-center" : "px-2"
+            className={`mb-6 flex items-center gap-2 text-lg font-bold tracking-tight text-teal-700 dark:text-teal-400 ${
+              railed ? "justify-center" : "px-2"
             }`}
             title="BudgetSim"
           >
-            {railed ? "B" : "BudgetSim"}
+            <Logo size={28} name={railed ? "BudgetSim" : ""} />
+            {railed ? null : "BudgetSim"}
           </Link>
-          <nav className="flex flex-1 flex-col gap-1">
+          {/* on a short screen the pages scroll, so Settings and Log out always stay in view */}
+          <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {nav.map((item, i) => {
               const active = pathname === item.href;
               // the first nine have a number key, shown on hover
@@ -358,7 +376,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   title={railed ? (key ? `${t(item.key)} (${key})` : t(item.key)) : undefined}
-                  className={`flex items-center rounded-lg text-sm font-medium transition-colors ${
+                  className={`flex shrink-0 items-center rounded-lg text-sm font-medium transition-colors ${
                     // v2 pays the nav from the same density token as everything
                     // else, so Terminal's rows are tight and Calm's are roomy
                     v2 ? "py-[var(--ui-row-py)]" : "py-2"
@@ -385,7 +403,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           {/* Settings and Log out share the corner: the two things you do to the app rather than in it */}
-          <div data-sidebar-footer className={`flex gap-1 border-t border-[var(--edge-soft)] pt-2 ${railed ? "flex-col" : "items-center"}`}>
+          <div data-sidebar-footer className={`flex shrink-0 gap-1 border-t border-[var(--edge-soft)] pt-2 ${railed ? "flex-col" : "items-center"}`}>
             {settingsShown ? (
               <Link
                 href="/settings"
@@ -441,7 +459,10 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
                 )}
               </h1>
             ) : (
-              <Link href={home} className="text-base font-semibold md:hidden">BudgetSim</Link>
+              <Link href={home} className="flex items-center gap-2 text-base font-semibold md:hidden">
+                <Logo size={26} />
+                BudgetSim
+              </Link>
             )}
             <div className="flex flex-1 items-center justify-end gap-3">
               {/* what's waiting on you, off the dashboard (where the card itself is) */}
@@ -486,7 +507,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
           <RateAlertBanner />
           </div>
 
-          <main className="px-4 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-6 md:pb-8">{children}</main>
+          <main className="px-4 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:px-6 md:pb-[calc(2rem+var(--app-slack))]">{children}</main>
         </div>
       </div>
 
@@ -495,7 +516,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
           onClick={() => setQuickTx(true)}
           aria-label={t("tx.newTransaction")}
           title={`${t("tx.newTransaction")} (n)`}
-          className="no-print fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex h-13 w-13 items-center justify-center rounded-full bg-teal-600 text-2xl text-white shadow-lg transition-transform hover:scale-105 hover:bg-teal-700 md:bottom-6 dark:bg-teal-500 dark:text-zinc-950"
+          className="no-print fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex h-13 w-13 items-center justify-center rounded-full bg-teal-600 text-2xl text-white shadow-lg transition-transform hover:scale-105 hover:bg-teal-700 md:bottom-[calc(1.5rem+var(--app-slack))] dark:bg-teal-500 dark:text-zinc-950"
         >
           +
         </button>

@@ -16,6 +16,7 @@ import { convert, snapshotFromTable } from "@/lib/domain/fx";
 import { todayISO } from "@/lib/domain/recurrence";
 import { useApp } from "@/lib/data/provider";
 import { useFormatDate } from "@/lib/useFormatDate";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, columnClass, useColumns } from "@/components/columns";
 import { RecurringTab } from "@/components/recurringTab";
@@ -115,6 +116,7 @@ function LedgerTab({ tabs }: { tabs: ReactNode }) {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const { columns, setColumns } = useColumns("renovator-cols-transactions");
+  const canvas = usePageCanvas("transactions");
   const collapseHistory = useLocalToggle(COLLAPSE_HISTORY_KEY, true);
 
   const invalidate = [KEYS.transactions, KEYS.accounts];
@@ -248,62 +250,50 @@ function LedgerTab({ tabs }: { tabs: ReactNode }) {
 
   if (accounts.isLoading || transactions.isLoading || categories.isLoading) return <Spinner />;
 
-  return (
-    <div className={`mx-auto space-y-4 ${columns === 1 ? "max-w-5xl 3xl:max-w-7xl" : "max-w-none"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">{t("tx.title")}</h1>
-        <div className="flex items-center gap-2">
-          <ColumnsToggle columns={columns} onChange={setColumns} />
-          <Button onClick={() => setTransferModal(true)}>⇄ {t("tx.newTransfer")}</Button>
-          <Button variant="primary" onClick={() => setTxModal(true)}>
-            + {t("tx.newTransaction")}
-          </Button>
-        </div>
-      </div>
-
-      {tabs}
-      <PendingConversions />
-
-      <div className="flex flex-wrap gap-2">
-        <Select className="!w-auto" value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)}>
-          <option value="all">
-            {t("tx.filterAccount")}: {t("common.all")}
-          </option>
-          {/* cards have their own page: nothing on them is listed here */}
-          {(accounts.data ?? [])
-            .filter((a) => a.kind !== "credit_card")
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-        </Select>
-        <Select className="!w-auto" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as never)}>
-          <option value="all">
-            {t("tx.filterStatus")}: {t("common.all")}
-          </option>
-          <option value="planned">{t("tx.planned")}</option>
-          <option value="completed">{t("tx.completed")}</option>
-        </Select>
-        <Select className="!w-auto" value={filterDirection} onChange={(e) => setFilterDirection(e.target.value as never)}>
-          <option value="all">
-            {t("tx.filterDirection")}: {t("common.all")}
-          </option>
-          <option value="income">{t("tx.income")}</option>
-          <option value="expense">{t("tx.expense")}</option>
-        </Select>
-        <Select className="!w-auto" value={monthOrder} onChange={(e) => setMonthOrder(e.target.value as MonthOrder)}>
-          {MONTH_ORDERS.map((o) => (
-            <option key={o} value={o}>
-              {t("tx.monthOrder")}: {t(`tx.monthOrder_${o}`)}
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const filters = (
+    <div className="flex flex-wrap gap-2">
+      <Select className="!w-auto" value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)}>
+        <option value="all">
+          {t("tx.filterAccount")}: {t("common.all")}
+        </option>
+        {/* cards have their own page: nothing on them is listed here */}
+        {(accounts.data ?? [])
+          .filter((a) => a.kind !== "credit_card")
+          .map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
             </option>
           ))}
-        </Select>
-        <button onClick={() => setLatestFirst(!latestFirst)} className="text-xs text-teal-600 hover:underline">
-          {latestFirst ? t("portfolio.sortLatest") : t("portfolio.sortOldest")} ⇅
-        </button>
-      </div>
-
+      </Select>
+      <Select className="!w-auto" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as never)}>
+        <option value="all">
+          {t("tx.filterStatus")}: {t("common.all")}
+        </option>
+        <option value="planned">{t("tx.planned")}</option>
+        <option value="completed">{t("tx.completed")}</option>
+      </Select>
+      <Select className="!w-auto" value={filterDirection} onChange={(e) => setFilterDirection(e.target.value as never)}>
+        <option value="all">
+          {t("tx.filterDirection")}: {t("common.all")}
+        </option>
+        <option value="income">{t("tx.income")}</option>
+        <option value="expense">{t("tx.expense")}</option>
+      </Select>
+      <Select className="!w-auto" value={monthOrder} onChange={(e) => setMonthOrder(e.target.value as MonthOrder)}>
+        {MONTH_ORDERS.map((o) => (
+          <option key={o} value={o}>
+            {t("tx.monthOrder")}: {t(`tx.monthOrder_${o}`)}
+          </option>
+        ))}
+      </Select>
+      <button onClick={() => setLatestFirst(!latestFirst)} className="text-xs text-teal-600 hover:underline">
+        {latestFirst ? t("portfolio.sortLatest") : t("portfolio.sortOldest")} ⇅
+      </button>
+    </div>
+  );
+  const ledger = (
+    <div className="space-y-4">
       {filterStatus === "planned" && overduePlanned.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--edge)] bg-[var(--edge-soft)] px-4 py-2.5 text-sm">
           <span className="text-zinc-600 dark:text-zinc-300">{t("legacy.overdueCount", { count: overduePlanned.length })}</span>
@@ -420,6 +410,36 @@ function LedgerTab({ tabs }: { tabs: ReactNode }) {
           );
         })
       )}
+    </div>
+  );
+
+  return (
+    <div className={`mx-auto space-y-4 ${columns === 1 ? "max-w-5xl 3xl:max-w-7xl" : "max-w-none"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">{t("tx.title")}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <PageLayoutButton canvas={canvas} />
+          <ColumnsToggle columns={columns} onChange={setColumns} />
+          <Button onClick={() => setTransferModal(true)}>⇄ {t("tx.newTransfer")}</Button>
+          <Button variant="primary" onClick={() => setTxModal(true)}>
+            + {t("tx.newTransaction")}
+          </Button>
+        </div>
+      </div>
+
+      {tabs}
+      <PendingConversions />
+
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          { id: "filters", label: t("pageLayout.filters"), w: 12, node: filters },
+          { id: "ledger", label: t("pageLayout.ledger"), w: 12, node: ledger },
+        ]}
+      >
+        {filters}
+        {ledger}
+      </PageCanvas>
 
       <TransactionModal open={txModal} onClose={() => setTxModal(false)} />
 

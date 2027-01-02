@@ -5,7 +5,8 @@ accounts in **TRY / USD / EUR / BTC / gold** (grams, or a mix of coins and gram
 gold), live rates, planned→completed payment tracking, credit cards and their
 **taksit** purchases, cross-currency transfers with real-rate capture, **VICTVS
 session** income tracking with paste-from-email bulk import, recurring templates,
-house/car **loan simulation & tracking**, a 12–24 month cashflow **projector**, and a
+house/car **loan simulation & tracking**, a **debt calendar** with each debt's finish
+date, a 12–24 month cashflow **projector**, pages whose sections you can rearrange, and a
 **Gadgets** page: countdowns and counts since a date, a converter across every
 currency and gold type the rates cover (with pinned conversions), rate alerts,
 exchange-rate history, a TÜİK inflation calculator, and a

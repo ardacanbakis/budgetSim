@@ -411,6 +411,10 @@ export interface DashboardLayout {
   profiles?: Partial<Record<"desktop" | "tablet", DashboardProfile>>;
   /** what a card shows, by card id, where it has a say (lib/ui/cardOptions.ts); absent, its defaults */
   cardOptions?: Record<string, Record<string, unknown>>;
+  /** every other page's own arrangement, by page (lib/ui/pageLayout.ts); a page not here keeps its usual layout */
+  pages?: Record<string, Partial<Record<"desktop" | "tablet", { order: string[]; hidden: string[]; sizes: Record<string, { w: number; h: string }> }>>>;
+  /** which finished debts were written to the journal, or waved away (lib/ui/milestoneLog.ts) */
+  milestoneLog?: { logged: string[]; dismissed: string[]; amounts: boolean };
 }
 
 /** One screen's arrangement of the grid dashboard (lib/ui/dashboardGrid.ts). */

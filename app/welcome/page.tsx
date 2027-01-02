@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Logo } from "@/components/logo";
 import { useApp } from "@/lib/data/provider";
 import { useI18n } from "@/lib/i18n";
 
@@ -23,16 +24,6 @@ const FEATURES = [
 // ---------------------------------------------------------------------------
 // Brand icons
 // ---------------------------------------------------------------------------
-
-function WalletIcon() {
-  return (
-    <svg className="h-12 w-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
-      <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
-      <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
-    </svg>
-  );
-}
 
 function GithubIcon() {
   return (
@@ -300,14 +291,13 @@ export default function WelcomePage() {
           <div className="grid w-full max-w-md gap-6 text-center">
             <div className="flex justify-center">
               <div
-                className="flex h-24 w-24 items-center justify-center rounded-2xl"
+                className="h-24 w-24 rounded-[22%]"
                 style={{
-                  background: gradient,
                   boxShadow: `0 0 32px ${neonSoft}`,
                   animation: "welcome-logo-in 1.4s cubic-bezier(0.22, 1, 0.36, 1) both",
                 }}
               >
-                <WalletIcon />
+                <Logo size={96} />
               </div>
             </div>
 

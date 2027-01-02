@@ -90,6 +90,7 @@ test.describe("Timeline (Plan → Next 12 months)", () => {
     await page.goto("/planner");
     await expect(page.getByRole("tablist", { name: "Plan" }).getByRole("tab")).toHaveText([
       "Next 12 months",
+      "Debt calendar",
       "Forecast",
       "Evim sistemi",
       "Loan simulator",

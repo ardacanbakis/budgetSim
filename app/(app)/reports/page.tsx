@@ -36,6 +36,7 @@ import { computeFxInsights } from "@/lib/domain/fxInsights";
 import { middlemanCuts } from "@/lib/domain/convertedIncome";
 import { deflateTryToLatest } from "@/lib/data/inflation";
 import { todayISO } from "@/lib/domain/recurrence";
+import { PageCanvas, PageCanvasState, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, useColumns } from "@/components/columns";
 import { PocketPage, Segmented } from "@/components/pocket/kit";
@@ -114,6 +115,7 @@ function ReportsScreen() {
   const pocket = usePocket();
   if (params.get("tab") === "timeline") redirect(timelineHref(params.get("account")));
   const report: Report = parseTab(params.get("tab"), REPORTS, "monthly");
+  const canvas = usePageCanvas(`reports-${report}`);
   const pick = (next: Report) => replaceQuery(next === "monthly" ? "/reports" : `/reports?tab=${next}`);
 
   const picker = pocket ? (
@@ -148,10 +150,10 @@ function ReportsScreen() {
   if (report === "monthly") {
     return pocket ? (
       <PocketPage title={t("reports.title")}>
-        <MonthlyTab tabs={picker} heading={false} />
+        <MonthlyTab tabs={picker} heading={false} canvas={canvas} />
       </PocketPage>
     ) : (
-      <MonthlyTab tabs={picker} />
+      <MonthlyTab tabs={picker} canvas={canvas} actions={<PageLayoutButton canvas={canvas} />} />
     );
   }
   if (report === "assets") {
@@ -159,21 +161,32 @@ function ReportsScreen() {
       <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1700px]" data-report="assets">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-bold">{t("reports.title")}</h1>
-          <Button variant="ghost" className="no-print pocket:hidden" onClick={() => window.print()}>
-            🖶 {t("exports.printReport")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <PageLayoutButton canvas={canvas} />
+            <Button variant="ghost" className="no-print pocket:hidden" onClick={() => window.print()}>
+              🖶 {t("exports.printReport")}
+            </Button>
+          </div>
         </div>
         {picker}
-        <AssetsTab />
+        <AssetsTab canvas={canvas} />
       </div>
     );
   }
-  return <ReportBody report={report} picker={picker} />;
+  return <ReportBody report={report} picker={picker} canvas={canvas} />;
 }
 
 /** Spending or Net worth: the figures both read, and each one's own cards. Spending's months are
  * the one month engine's (lib/ui/monthly.ts); Monthly and Assets have their own screens. */
-function ReportBody({ report: view, picker }: { report: Exclude<Report, "timeline" | "monthly" | "assets">; picker: ReactNode }) {
+function ReportBody({
+  report: view,
+  picker,
+  canvas,
+}: {
+  report: Exclude<Report, "timeline" | "monthly" | "assets">;
+  picker: ReactNode;
+  canvas: PageCanvasState;
+}) {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const { displayCurrency } = useApp();
@@ -332,6 +345,210 @@ function ReportBody({ report: view, picker }: { report: Exclude<Report, "timelin
         ? "grid items-start gap-4 xl:grid-cols-2"
         : "space-y-4";
 
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const history = (
+    <Card>
+      <CardHeader
+        title={`${t("reports.netWorthHistory")} (${displayCurrency})`}
+        action={
+          <Button variant="ghost" onClick={() => takeSnapshot.mutate(undefined as never)} title={t("reports.snapshotHint")}>
+            ⊙ {t("reports.snapshotNow")}
+          </Button>
+        }
+      />
+      <div className="h-64 p-3">
+        {historyData.length === 0 ? (
+          <EmptyState>{t("reports.noSnapshots")}</EmptyState>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={historyData} margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
+              <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
+              <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
+              <YAxis tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={false} width={70}
+                tickFormatter={(v: number) => Intl.NumberFormat(locale, { notation: "compact" }).format(v)} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmt(Number(v))} />
+              <Line type="monotone" dataKey="total" name={t("dashboard.netWorth")} stroke="var(--viz-series-1)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} activeDot={{ r: 5 }} />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+    </Card>
+  );
+  const allocationCard = (
+    <Card>
+      <CardHeader title={`${t("reports.allocation")} (${displayCurrency})`} />
+      <div className="pocket-auto-h flex h-64 flex-wrap items-center justify-center gap-4 p-3">
+        <div className="h-52 w-52">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={allocation}
+                dataKey="value"
+                nameKey="currency"
+                cx="50%"
+                cy="50%"
+                innerRadius={58}
+                outerRadius={92}
+                paddingAngle={2}
+                stroke="var(--viz-tooltip-bg)"
+                strokeWidth={2}
+                isAnimationActive={false}
+              >
+                {allocation.map((entry) => (
+                  <Cell key={entry.currency} fill={CURRENCY_SLOT[entry.currency]} />
+                ))}
+              </Pie>
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmt(Number(v))} />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="w-44 space-y-1.5 pocket:w-full">
+          {allocation.map((entry) => (
+            <div key={entry.currency} className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CURRENCY_SLOT[entry.currency] }} />
+                {entry.currency === "XAU_G" ? "GOLD" : entry.currency}
+              </span>
+              <span className="tabular-nums text-zinc-500">
+                {allocationTotal > 0 ? Math.round((entry.value / allocationTotal) * 100) : 0}% · {fmt(entry.value)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Card>
+  );
+  const trends = (
+    <Card>
+      <CardHeader title={`${t("reports.categoryTrends")} (${displayCurrency})`} />
+      <div className="h-64 p-3">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={trendData} margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
+            <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
+            <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
+            <YAxis tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={false} width={70}
+              tickFormatter={(v: number) => Intl.NumberFormat(locale, { notation: "compact" }).format(v)} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmt(Number(v))} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {topCategories.map((c, i) => (
+              <Line
+                key={c.id}
+                type="monotone"
+                dataKey={c.id}
+                name={categoryName(c.id)}
+                stroke={TREND_SLOTS[i]}
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={false}
+                activeDot={{ r: 4 }}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+  const incomeCard = (
+    <Card>
+      <CardHeader title={`${t("reports.incomeSplit")} — ${thisYear} (${displayCurrency})`} />
+      <div className="space-y-2 p-4">
+        {incomeSplit.length === 0 ? (
+          <p className="text-sm text-zinc-400">—</p>
+        ) : (
+          incomeSplit.map((s) => (
+            <div key={s.name}>
+              <div className="mb-0.5 flex justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color }} />
+                  {s.name}
+                </span>
+                <span className="font-medium tabular-nums">{fmt(s.total)}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                <div className="h-full rounded-full" style={{ width: `${(s.total / incomeMax) * 100}%`, backgroundColor: s.color }} />
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </Card>
+  );
+  const fxCard = (
+    <Card>
+      <CardHeader title={`${t("reports.fxInsights")} (${displayCurrency})`} />
+      {fx.conversions.length === 0 ? (
+        <div className="p-4">
+          <EmptyState>{t("reports.noConversions")}</EmptyState>
+        </div>
+      ) : (
+        <div className="space-y-3 p-4">
+          {middlemanCuts(fx.conversions, thisYear).map((m) => (
+            <p key={`${m.from}>${m.to}`} className="text-sm" data-middleman={`${m.from}>${m.to}`}>
+              <span className="font-medium">{t("converted.middleman", { from: m.from, to: m.to })}</span>
+              <span className="text-zinc-500">
+                {" · "}
+                {t("converted.middlemanLine", {
+                  pct: `${m.avgPct.toLocaleString(locale === "tr" ? "tr-TR" : "en-GB", { maximumFractionDigits: 2 })}%`,
+                  amount: formatAmount(m.cost, m.to, locale),
+                })}
+              </span>
+            </p>
+          ))}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60">
+              <div className="text-xs text-zinc-500">{t("reports.avgSpread")}</div>
+              <div className={`text-lg font-bold tabular-nums ${(fx.avgSpreadPct ?? 0) < 0 ? "text-red-600" : "text-emerald-600"}`}>
+                {fx.avgSpreadPct != null ? `${fx.avgSpreadPct.toFixed(2)}%` : "—"}
+              </div>
+            </div>
+            <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60">
+              <div className="text-xs text-zinc-500">{t("reports.totalSpreadCost")}</div>
+              <div className="text-lg font-bold tabular-nums text-red-600">{fmt(fx.totalSpreadCost)}</div>
+            </div>
+            <div className="rounded-lg bg-zinc-50 p-3 text-xs dark:bg-zinc-800/60">
+              <div className="text-zinc-500">
+                {t("reports.bestConversion")}:{" "}
+                <span className="font-medium text-emerald-600">{fx.best?.spread != null ? `${fx.best.spread.toFixed(2)}%` : "—"}</span>
+              </div>
+              <div className="mt-1 text-zinc-500">
+                {t("reports.worstConversion")}:{" "}
+                <span className="font-medium text-red-600">{fx.worst?.spread != null ? `${fx.worst.spread.toFixed(2)}%` : "—"}</span>
+              </div>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="stack-sm sticky-head w-full text-sm tabular-nums pocket:max-sm:[&_tr]:grid! pocket:max-sm:[&_tr]:grid-cols-2 pocket:max-sm:[&_tr]:gap-x-5 pocket:max-sm:[&_td]:flex-wrap pocket:max-sm:[&_td]:gap-y-0! pocket:max-sm:[&_td]:border-0! pocket:max-sm:[&_td]:py-1! pocket:max-sm:[&_td:not(:first-child)]:justify-end! pocket:max-sm:[&_td:not(:first-child)::before]:mr-auto pocket:max-sm:[&_td:first-child]:col-span-2 pocket:max-sm:[&_td:first-child]:justify-start! pocket:max-sm:[&_td:first-child]:font-semibold pocket:max-sm:[&_td:nth-child(2)]:col-span-2">
+              <thead>
+                <tr className="text-left text-xs text-zinc-400">
+                  <th className="px-2 py-1 font-medium">{t("common.date")}</th>
+                  <th className="px-2 py-1 font-medium">{t("reports.conversions")}</th>
+                  <th className="px-2 py-1 text-right font-medium">{t("reports.yourRate")}</th>
+                  <th className="px-2 py-1 text-right font-medium">{t("reports.marketRate")}</th>
+                  <th className="px-2 py-1 text-right font-medium">{t("transfer.spread")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fx.conversions.slice(0, 20).map((c, i) => (
+                  <tr key={i} className="border-t border-zinc-100 dark:border-zinc-800">
+                    <td className="px-2 py-1.5" data-label={t("common.date")}>{c.date}</td>
+                    <td className="px-2 py-1.5" data-label={t("reports.conversions")}>
+                      {formatAmount(c.fromAmount, c.fromCurrency, locale)} → {formatAmount(c.toAmount, c.toCurrency, locale)}
+                    </td>
+                    <td className="px-2 py-1.5 text-right" data-label={t("reports.yourRate")}>{c.effective.toLocaleString(locale, { maximumFractionDigits: 4 })}</td>
+                    <td className="px-2 py-1.5 text-right" data-label={t("reports.marketRate")}>{c.market != null ? c.market.toLocaleString(locale, { maximumFractionDigits: 4 }) : "—"}</td>
+                    <td className={`px-2 py-1.5 text-right font-medium ${c.spread != null && c.spread < -0.05 ? "text-red-600" : "text-zinc-500"}`} data-label={t("transfer.spread")}>
+                      {c.spread != null ? `${c.spread.toFixed(2)}%` : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+
   return (
     <div className={`mx-auto space-y-4 ${wide ? "max-w-none" : "max-w-6xl 3xl:max-w-[1700px]"}`} data-report={view}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -355,6 +572,7 @@ function ReportBody({ report: view, picker }: { report: Exclude<Report, "timelin
               {t("reports.includeLegacy")}
             </label>
           ) : null}
+          <PageLayoutButton canvas={canvas} />
           <Button variant="ghost" className="no-print pocket:hidden" onClick={() => window.print()}>
             🖶 {t("exports.printReport")}
           </Button>
@@ -398,217 +616,36 @@ function ReportBody({ report: view, picker }: { report: Exclude<Report, "timelin
       )}
 
       {networth ? (
-        <div className={grid}>
-          {/* net worth history */}
-          <Card>
-            <CardHeader
-              title={`${t("reports.netWorthHistory")} (${displayCurrency})`}
-              action={
-                <Button variant="ghost" onClick={() => takeSnapshot.mutate(undefined as never)} title={t("reports.snapshotHint")}>
-                  ⊙ {t("reports.snapshotNow")}
-                </Button>
-              }
-            />
-            <div className="h-64 p-3">
-              {historyData.length === 0 ? (
-                <EmptyState>{t("reports.noSnapshots")}</EmptyState>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={historyData} margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
-                    <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={false} width={70}
-                      tickFormatter={(v: number) => Intl.NumberFormat(locale, { notation: "compact" }).format(v)} />
-                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmt(Number(v))} />
-                    <Line type="monotone" dataKey="total" name={t("dashboard.netWorth")} stroke="var(--viz-series-1)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} activeDot={{ r: 5 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </Card>
-
-          {/* allocation donut */}
-          <Card>
-            <CardHeader title={`${t("reports.allocation")} (${displayCurrency})`} />
-            <div className="pocket-auto-h flex h-64 flex-wrap items-center justify-center gap-4 p-3">
-              <div className="h-52 w-52">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={allocation}
-                      dataKey="value"
-                      nameKey="currency"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={58}
-                      outerRadius={92}
-                      paddingAngle={2}
-                      stroke="var(--viz-tooltip-bg)"
-                      strokeWidth={2}
-                      isAnimationActive={false}
-                    >
-                      {allocation.map((entry) => (
-                        <Cell key={entry.currency} fill={CURRENCY_SLOT[entry.currency]} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmt(Number(v))} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="w-44 space-y-1.5 pocket:w-full">
-                {allocation.map((entry) => (
-                  <div key={entry.currency} className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CURRENCY_SLOT[entry.currency] }} />
-                      {entry.currency === "XAU_G" ? "GOLD" : entry.currency}
-                    </span>
-                    <span className="tabular-nums text-zinc-500">
-                      {allocationTotal > 0 ? Math.round((entry.value / allocationTotal) * 100) : 0}% · {fmt(entry.value)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-        </div>
+        <PageCanvas
+          canvas={canvas}
+          sections={[
+            { id: "history", label: t("reports.netWorthHistory"), w: 6, node: history },
+            { id: "allocation", label: t("reports.allocation"), w: 6, node: allocationCard },
+            { id: "fx", label: t("reports.fxInsights"), w: 12, node: fxCard },
+          ]}
+        >
+          <div className={grid}>
+            {history}
+            {allocationCard}
+          </div>
+          {fxCard}
+        </PageCanvas>
       ) : null}
 
       {spending ? (
-        <div className={grid}>
-          {/* category trends */}
-          <Card>
-            <CardHeader title={`${t("reports.categoryTrends")} (${displayCurrency})`} />
-            <div className="h-64 p-3">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={trendData} margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
-                  <CartesianGrid stroke="var(--viz-grid)" strokeWidth={1} vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={{ stroke: "var(--viz-axis)" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "var(--viz-muted)" }} tickLine={false} axisLine={false} width={70}
-                    tickFormatter={(v: number) => Intl.NumberFormat(locale, { notation: "compact" }).format(v)} />
-                  <Tooltip contentStyle={tooltipStyle} formatter={(v) => fmt(Number(v))} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  {topCategories.map((c, i) => (
-                    <Line
-                      key={c.id}
-                      type="monotone"
-                      dataKey={c.id}
-                      name={categoryName(c.id)}
-                      stroke={TREND_SLOTS[i]}
-                      strokeWidth={2}
-                      dot={false}
-                      isAnimationActive={false}
-                      activeDot={{ r: 4 }}
-                    />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-
-          {/* income split */}
-          <Card>
-            <CardHeader title={`${t("reports.incomeSplit")} — ${thisYear} (${displayCurrency})`} />
-            <div className="space-y-2 p-4">
-              {incomeSplit.length === 0 ? (
-                <p className="text-sm text-zinc-400">—</p>
-              ) : (
-                incomeSplit.map((s) => (
-                  <div key={s.name}>
-                    <div className="mb-0.5 flex justify-between text-xs">
-                      <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
-                        <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color }} />
-                        {s.name}
-                      </span>
-                      <span className="font-medium tabular-nums">{fmt(s.total)}</span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                      <div className="h-full rounded-full" style={{ width: `${(s.total / incomeMax) * 100}%`, backgroundColor: s.color }} />
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
-        </div>
+        <PageCanvas
+          canvas={canvas}
+          sections={[
+            { id: "trends", label: t("reports.categoryTrends"), w: 6, node: trends },
+            { id: "income", label: t("reports.incomeSplit"), w: 6, node: incomeCard },
+          ]}
+        >
+          <div className={grid}>
+            {trends}
+            {incomeCard}
+          </div>
+        </PageCanvas>
       ) : null}
-
-      {/* FX insights */}
-      {networth ? (
-        <Card>
-          <CardHeader title={`${t("reports.fxInsights")} (${displayCurrency})`} />
-          {fx.conversions.length === 0 ? (
-            <div className="p-4">
-              <EmptyState>{t("reports.noConversions")}</EmptyState>
-            </div>
-          ) : (
-            <div className="space-y-3 p-4">
-              {middlemanCuts(fx.conversions, thisYear).map((m) => (
-                <p key={`${m.from}>${m.to}`} className="text-sm" data-middleman={`${m.from}>${m.to}`}>
-                  <span className="font-medium">{t("converted.middleman", { from: m.from, to: m.to })}</span>
-                  <span className="text-zinc-500">
-                    {" · "}
-                    {t("converted.middlemanLine", {
-                      pct: `${m.avgPct.toLocaleString(locale === "tr" ? "tr-TR" : "en-GB", { maximumFractionDigits: 2 })}%`,
-                      amount: formatAmount(m.cost, m.to, locale),
-                    })}
-                  </span>
-                </p>
-              ))}
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60">
-                  <div className="text-xs text-zinc-500">{t("reports.avgSpread")}</div>
-                  <div className={`text-lg font-bold tabular-nums ${(fx.avgSpreadPct ?? 0) < 0 ? "text-red-600" : "text-emerald-600"}`}>
-                    {fx.avgSpreadPct != null ? `${fx.avgSpreadPct.toFixed(2)}%` : "—"}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60">
-                  <div className="text-xs text-zinc-500">{t("reports.totalSpreadCost")}</div>
-                  <div className="text-lg font-bold tabular-nums text-red-600">{fmt(fx.totalSpreadCost)}</div>
-                </div>
-                <div className="rounded-lg bg-zinc-50 p-3 text-xs dark:bg-zinc-800/60">
-                  <div className="text-zinc-500">
-                    {t("reports.bestConversion")}:{" "}
-                    <span className="font-medium text-emerald-600">{fx.best?.spread != null ? `${fx.best.spread.toFixed(2)}%` : "—"}</span>
-                  </div>
-                  <div className="mt-1 text-zinc-500">
-                    {t("reports.worstConversion")}:{" "}
-                    <span className="font-medium text-red-600">{fx.worst?.spread != null ? `${fx.worst.spread.toFixed(2)}%` : "—"}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="stack-sm sticky-head w-full text-sm tabular-nums pocket:max-sm:[&_tr]:grid! pocket:max-sm:[&_tr]:grid-cols-2 pocket:max-sm:[&_tr]:gap-x-5 pocket:max-sm:[&_td]:flex-wrap pocket:max-sm:[&_td]:gap-y-0! pocket:max-sm:[&_td]:border-0! pocket:max-sm:[&_td]:py-1! pocket:max-sm:[&_td:not(:first-child)]:justify-end! pocket:max-sm:[&_td:not(:first-child)::before]:mr-auto pocket:max-sm:[&_td:first-child]:col-span-2 pocket:max-sm:[&_td:first-child]:justify-start! pocket:max-sm:[&_td:first-child]:font-semibold pocket:max-sm:[&_td:nth-child(2)]:col-span-2">
-                  <thead>
-                    <tr className="text-left text-xs text-zinc-400">
-                      <th className="px-2 py-1 font-medium">{t("common.date")}</th>
-                      <th className="px-2 py-1 font-medium">{t("reports.conversions")}</th>
-                      <th className="px-2 py-1 text-right font-medium">{t("reports.yourRate")}</th>
-                      <th className="px-2 py-1 text-right font-medium">{t("reports.marketRate")}</th>
-                      <th className="px-2 py-1 text-right font-medium">{t("transfer.spread")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fx.conversions.slice(0, 20).map((c, i) => (
-                      <tr key={i} className="border-t border-zinc-100 dark:border-zinc-800">
-                        <td className="px-2 py-1.5" data-label={t("common.date")}>{c.date}</td>
-                        <td className="px-2 py-1.5" data-label={t("reports.conversions")}>
-                          {formatAmount(c.fromAmount, c.fromCurrency, locale)} → {formatAmount(c.toAmount, c.toCurrency, locale)}
-                        </td>
-                        <td className="px-2 py-1.5 text-right" data-label={t("reports.yourRate")}>{c.effective.toLocaleString(locale, { maximumFractionDigits: 4 })}</td>
-                        <td className="px-2 py-1.5 text-right" data-label={t("reports.marketRate")}>{c.market != null ? c.market.toLocaleString(locale, { maximumFractionDigits: 4 }) : "—"}</td>
-                        <td className={`px-2 py-1.5 text-right font-medium ${c.spread != null && c.spread < -0.05 ? "text-red-600" : "text-zinc-500"}`} data-label={t("transfer.spread")}>
-                          {c.spread != null ? `${c.spread.toFixed(2)}%` : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </Card>
-      ) : null}
-
     </div>
   );
 }

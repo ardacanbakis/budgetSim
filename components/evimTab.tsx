@@ -26,6 +26,7 @@ import {
   latestStartForDelivery,
   maxContractValue,
 } from "@/lib/domain/savingsFinanceSolvers";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { replaceQuery } from "@/lib/ui/shallowUrl";
 
@@ -58,6 +59,7 @@ export function EvimTab({ tabs }: { tabs: ReactNode }) {
   const saved = useSavingsPlans();
 
   const today = todayISO();
+  const canvas = usePageCanvas("evim");
   const [mode, setMode] = useState<Mode>("priceToBudget");
   const [presetId, setPresetId] = useState(SAVINGS_PRESETS[0].id);
   const [input, setInput] = useState<SavingsFinanceInput>({ ...DEFAULT_SAVINGS_INPUT, startDate: today });
@@ -165,15 +167,9 @@ export function EvimTab({ tabs }: { tabs: ReactNode }) {
     }
   };
 
-  return (
-    <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1600px]">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h1 className="text-xl font-bold">{t("nav.planner")}</h1>
-        <Badge tone="zinc">TRY</Badge>
-      </div>
-      {tabs}
-      <p className="max-w-2xl text-sm text-zinc-500">{t("savings.subtitle")}</p>
-
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const planBar = (
+    <div className="space-y-4">
       {/* saved scenarios + naming */}
       <Card>
         <div className="flex flex-wrap items-end gap-2 p-3">
@@ -245,331 +241,369 @@ export function EvimTab({ tabs }: { tabs: ReactNode }) {
           ))}
         </div>
       </div>
-
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        {/* inputs */}
-        <div className="min-w-0 space-y-4">
-          <PlanCard id="evim-inputs" title={t("savings.inputsTitle")}>
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("savings.provider")}>
-                  <Select
-                    value={presetId}
-                    onChange={(e) => {
-                      setPresetId(e.target.value);
-                      setInput((prev) => applyPreset(prev, e.target.value));
-                    }}
-                  >
-                    {SAVINGS_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label={t("savings.assetType")}>
-                  <Select
-                    value={input.assetType}
-                    onChange={(e) => patch({ assetType: e.target.value as AssetType })}
-                  >
-                    <option value="housing">{t("savings.housing")}</option>
-                    <option value="vehicle">{t("savings.vehicle")}</option>
-                  </Select>
-                </Field>
-              </div>
-
-              {mode === "budgetToPrice" ? (
-                <NumberControl
-                  label={t("savings.monthlyBudget")}
-                  value={budget}
-                  onChange={setBudget}
-                  min={5_000}
-                  max={1_000_000}
-                  step={1_000}
-                  quickPicks={[50_000, 75_000, 100_000, 125_000, 150_000, 200_000]}
-                  format={money}
-                />
-              ) : (
-                <NumberControl
-                  label={t("savings.contractValue")}
-                  value={input.contractValue}
-                  onChange={(contractValue) => patch({ contractValue })}
-                  min={250_000}
-                  max={62_500_000}
-                  step={50_000}
-                  quickPicks={[2_000_000, 3_000_000, 5_000_000, 7_500_000, 10_000_000]}
-                  format={money}
-                />
-              )}
-
-              <div className="space-y-1.5">
-                <label className="flex items-center gap-2 text-xs text-zinc-500">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-teal-600"
-                    checked={lockDownAsRatio}
-                    onChange={(e) => setLockDownAsRatio(e.target.checked)}
-                  />
-                  {t("savings.lockDownRatio")}
-                </label>
-                {lockDownAsRatio ? (
-                  <NumberControl
-                    label={t("savings.downPaymentPct")}
-                    hint={money(input.downPayment)}
-                    value={Math.round(downRatioPct * 10) / 10}
-                    onChange={setDownRatio}
-                    min={0}
-                    max={80}
-                    step={0.5}
-                    quickPicks={[0, 10, 20, 25, 30, 40]}
-                    format={(n) => `${n}%`}
-                    suffix="%"
-                  />
-                ) : (
-                  <NumberControl
-                    label={t("savings.downPayment")}
-                    hint={`${downRatioPct.toFixed(1)}%`}
-                    value={input.downPayment}
-                    onChange={(downPayment) => patch({ downPayment })}
-                    min={0}
-                    max={Math.max(0, input.contractValue)}
-                    step={25_000}
-                    quickPicks={[0, 500_000, 1_000_000, 1_500_000, 2_000_000]}
-                    format={money}
-                  />
-                )}
-              </div>
-
-              {mode === "priceToBudget" ? (
-                <NumberControl
-                  label={t("savings.firstInstalment")}
-                  value={input.firstInstalment}
-                  onChange={(firstInstalment) => patch({ firstInstalment })}
-                  min={1_000}
-                  max={1_000_000}
-                  step={1_000}
-                  quickPicks={[75_000, 100_000, 125_000, 150_000, 175_000, 200_000]}
-                  format={money}
-                />
-              ) : null}
-
-              {mode === "targetDate" ? (
-                <Field
-                  label={t("savings.targetDate")}
-                  hint={
-                    latestStart
-                      ? t("savings.latestStart", { date: latestStart })
-                      : t("savings.targetDateHint")
-                  }
-                  error={latestStartPassed ? t("savings.latestStartPassed", { date: latestStart! }) : undefined}
-                >
-                  <Input
-                    type="date"
-                    value={targetDate}
-                    onChange={(e) => setTargetDate(e.target.value)}
-                    className={latestStartPassed ? "border-red-500 focus:border-red-500 focus:ring-red-500" : undefined}
-                  />
-                </Field>
-              ) : null}
-
-              <StepRatePicker
-                label={t("savings.stepRate")}
-                value={input.stepRatePct}
-                options={preset.stepRates}
-                onChange={(stepRatePct) => patch({ stepRatePct: stepRatePct as StepRatePct })}
-              />
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("savings.startDate")}>
-                  <Input
-                    type="date"
-                    value={input.startDate}
-                    onChange={(e) => patch({ startDate: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("savings.stepMonths")}>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="24"
-                    value={input.stepMonths}
-                    onChange={(e) => patch({ stepMonths: Number(e.target.value) })}
-                  />
-                </Field>
-              </div>
-
-              <details className="rounded-lg border border-[var(--edge)] p-3">
-                <summary className="cursor-pointer text-sm font-medium">{t("savings.advanced")}</summary>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Field label={t("savings.orgFeePct")} hint={money(plan.orgFee)}>
-                    <Input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      value={input.orgFeePct}
-                      onChange={(e) => patch({ orgFeePct: Number(e.target.value) })}
-                    />
-                  </Field>
-                  <Field label={t("savings.orgFeeUpfrontPct")} hint={money(plan.orgFeeUpfront)}>
-                    <Input
-                      type="number"
-                      step="1"
-                      min="0"
-                      max="100"
-                      value={input.orgFeeUpfrontPct}
-                      onChange={(e) => patch({ orgFeeUpfrontPct: Number(e.target.value) })}
-                    />
-                  </Field>
-                  <Field label={t("savings.orgFeeInstalments")}>
-                    <Input
-                      type="number"
-                      step="1"
-                      min="0"
-                      value={input.orgFeeInstalments}
-                      onChange={(e) => patch({ orgFeeInstalments: Number(e.target.value) })}
-                    />
-                  </Field>
-                  <div />
-                  {/* the BDDK gates are law, not preference — but they change,
-                      and an old quote has to reproduce under the regime it was
-                      signed under, so they live on the plan */}
-                  <Field label={t("savings.deliveryRatioPct")} hint={t("savings.bddkHint")}>
-                    <Input
-                      type="number"
-                      step="1"
-                      min="1"
-                      max="100"
-                      value={input.deliveryRatioPct}
-                      onChange={(e) => patch({ deliveryRatioPct: Number(e.target.value) })}
-                    />
-                  </Field>
-                  <Field label={t("savings.minDeliveryDays")} hint={t("savings.bddkHint")}>
-                    <Input
-                      type="number"
-                      step="1"
-                      min="0"
-                      value={input.minDeliveryDays}
-                      onChange={(e) => patch({ minDeliveryDays: Number(e.target.value) })}
-                    />
-                  </Field>
-                </div>
-              </details>
-            </div>
-          </PlanCard>
-
-          <SavingsCompliancePanel plan={plan} onApply={patch} />
+    </div>
+  );
+  const inputs = (
+    <PlanCard id="evim-inputs" title={t("savings.inputsTitle")}>
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("savings.provider")}>
+            <Select
+              value={presetId}
+              onChange={(e) => {
+                setPresetId(e.target.value);
+                setInput((prev) => applyPreset(prev, e.target.value));
+              }}
+            >
+              {SAVINGS_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t("savings.assetType")}>
+            <Select
+              value={input.assetType}
+              onChange={(e) => patch({ assetType: e.target.value as AssetType })}
+            >
+              <option value="housing">{t("savings.housing")}</option>
+              <option value="vehicle">{t("savings.vehicle")}</option>
+            </Select>
+          </Field>
         </div>
 
-        {/* results */}
-        <div className="min-w-0 space-y-4">
-          {mode === "budgetToPrice" ? (
-            <PlanCard id="evim-afford" title={t("savings.affordTitle")}>
-              <div>
-                {affordable ? (
-                  <>
-                    <Figure size="lg">{money(affordable.contractValue)}</Figure>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      {t("savings.affordHint", {
-                        budget: money(budget),
-                        period: affordable.plan.deliveryPeriod ?? 0,
-                      })}
-                    </p>
-                    <Button
-                      className="mt-3"
-                      onClick={() =>
-                        patch({
-                          contractValue: affordable.contractValue,
-                          downPayment: affordable.plan.input.downPayment,
-                          firstInstalment: budget,
-                        })
-                      }
-                    >
-                      {t("savings.useThisPrice")}
-                    </Button>
-                  </>
-                ) : (
-                  <p className="text-sm text-zinc-500">{t("savings.affordNone")}</p>
-                )}
-              </div>
-            </PlanCard>
-          ) : null}
+        {mode === "budgetToPrice" ? (
+          <NumberControl
+            label={t("savings.monthlyBudget")}
+            value={budget}
+            onChange={setBudget}
+            min={5_000}
+            max={1_000_000}
+            step={1_000}
+            quickPicks={[50_000, 75_000, 100_000, 125_000, 150_000, 200_000]}
+            format={money}
+          />
+        ) : (
+          <NumberControl
+            label={t("savings.contractValue")}
+            value={input.contractValue}
+            onChange={(contractValue) => patch({ contractValue })}
+            min={250_000}
+            max={62_500_000}
+            step={50_000}
+            quickPicks={[2_000_000, 3_000_000, 5_000_000, 7_500_000, 10_000_000]}
+            format={money}
+          />
+        )}
 
-          {mode === "targetDate" ? (
-            <PlanCard id="evim-target" title={t("savings.targetTitle")}>
-              <div>
-                {!targetDate ? (
-                  <p className="text-sm text-zinc-500">{t("savings.targetPrompt")}</p>
-                ) : targeted && "error" in targeted ? (
-                  <p className="text-sm font-medium text-red-600 dark:text-red-400">
-                    {t(`savings.targetError_${targeted.error}`)}
-                  </p>
-                ) : targeted ? (
-                  <>
-                    <Figure size="lg">{money(targeted.firstInstalment)}</Figure>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      {t("savings.targetHint", {
-                        period: targeted.period,
-                        date: targeted.plan.deliveryDate!,
-                      })}
-                    </p>
-                    <Button className="mt-3" onClick={() => patch({ firstInstalment: targeted.firstInstalment })}>
-                      {t("savings.useThisInstalment")}
-                    </Button>
-                  </>
-                ) : null}
-              </div>
-            </PlanCard>
-          ) : null}
+        <div className="space-y-1.5">
+          <label className="flex items-center gap-2 text-xs text-zinc-500">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-teal-600"
+              checked={lockDownAsRatio}
+              onChange={(e) => setLockDownAsRatio(e.target.checked)}
+            />
+            {t("savings.lockDownRatio")}
+          </label>
+          {lockDownAsRatio ? (
+            <NumberControl
+              label={t("savings.downPaymentPct")}
+              hint={money(input.downPayment)}
+              value={Math.round(downRatioPct * 10) / 10}
+              onChange={setDownRatio}
+              min={0}
+              max={80}
+              step={0.5}
+              quickPicks={[0, 10, 20, 25, 30, 40]}
+              format={(n) => `${n}%`}
+              suffix="%"
+            />
+          ) : (
+            <NumberControl
+              label={t("savings.downPayment")}
+              hint={`${downRatioPct.toFixed(1)}%`}
+              value={input.downPayment}
+              onChange={(downPayment) => patch({ downPayment })}
+              min={0}
+              max={Math.max(0, input.contractValue)}
+              step={25_000}
+              quickPicks={[0, 500_000, 1_000_000, 1_500_000, 2_000_000]}
+              format={money}
+            />
+          )}
+        </div>
 
-          <PlanCard id="evim-summary" title={t("savings.summaryTitle")}>
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[var(--edge-soft)] bg-[var(--edge-soft)] sm:grid-cols-4">
-              <Stat label={t("savings.statDelivery")} value={plan.deliveryDate ?? "—"} />
-              <Stat
-                label={t("savings.statDeliveryRatio")}
-                value={plan.deliveryRatio != null ? `${(plan.deliveryRatio * 100).toFixed(2)}%` : "—"}
-              />
-              <Stat label={t("savings.statTerm")} value={String(plan.termMonths)} />
-              <Stat label={t("savings.statSpread")} value={`${plan.spreadRatio.toFixed(4)}x`} />
-              <Stat label={t("savings.statCashAtSigning")} value={money(plan.cashAtSigning)} />
-              <Stat
-                label={t("savings.statCashUntilDelivery")}
-                value={plan.cashUntilDelivery != null ? money(plan.cashUntilDelivery) : "—"}
-              />
-              <Stat label={t("savings.statOrgFee")} value={money(plan.orgFee)} />
-              <Stat label={t("savings.statTotalCost")} value={money(plan.totalCost)} />
-            </div>
-          </PlanCard>
+        {mode === "priceToBudget" ? (
+          <NumberControl
+            label={t("savings.firstInstalment")}
+            value={input.firstInstalment}
+            onChange={(firstInstalment) => patch({ firstInstalment })}
+            min={1_000}
+            max={1_000_000}
+            step={1_000}
+            quickPicks={[75_000, 100_000, 125_000, 150_000, 175_000, 200_000]}
+            format={money}
+          />
+        ) : null}
 
-          <PlanCard id="evim-chart" title={t("savings.chartTitle")}>
-            <SavingsChart plan={plan} />
-          </PlanCard>
-
-          <PlanCard id="evim-delay" title={t("savings.delayTitle")} footer={t("savings.delayHint")}>
-            <ul className="-my-3 divide-y divide-[var(--edge-soft)]">
-              {delays.map(({ months, startDate, plan: delayed }) => (
-                <li key={months} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
-                  <span className="text-zinc-500">{t("savings.delayMonths", { count: months })}</span>
-                  <span className="tnum">{startDate}</span>
-                  <span className="tnum">{delayed.deliveryDate ?? "—"}</span>
-                </li>
-              ))}
-            </ul>
-          </PlanCard>
-
-          {/* every month of the term: the long one, so it keeps to a size and
-              the rest waits behind Show all */}
-          <PlanCard
-            id="evim-schedule"
-            size="L"
-            title={t("savings.scheduleTitle")}
-            actions={<span className="text-xs text-zinc-500">{t("savings.rowCount", { count: plan.termMonths })}</span>}
+        {mode === "targetDate" ? (
+          <Field
+            label={t("savings.targetDate")}
+            hint={
+              latestStart
+                ? t("savings.latestStart", { date: latestStart })
+                : t("savings.targetDateHint")
+            }
+            error={latestStartPassed ? t("savings.latestStartPassed", { date: latestStart! }) : undefined}
           >
-            <div className="-mx-3 -my-3">
-              <SavingsSchedule plan={plan} />
-            </div>
-          </PlanCard>
+            <Input
+              type="date"
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              className={latestStartPassed ? "border-red-500 focus:border-red-500 focus:ring-red-500" : undefined}
+            />
+          </Field>
+        ) : null}
+
+        <StepRatePicker
+          label={t("savings.stepRate")}
+          value={input.stepRatePct}
+          options={preset.stepRates}
+          onChange={(stepRatePct) => patch({ stepRatePct: stepRatePct as StepRatePct })}
+        />
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("savings.startDate")}>
+            <Input
+              type="date"
+              value={input.startDate}
+              onChange={(e) => patch({ startDate: e.target.value })}
+            />
+          </Field>
+          <Field label={t("savings.stepMonths")}>
+            <Input
+              type="number"
+              min="1"
+              max="24"
+              value={input.stepMonths}
+              onChange={(e) => patch({ stepMonths: Number(e.target.value) })}
+            />
+          </Field>
+        </div>
+
+        <details className="rounded-lg border border-[var(--edge)] p-3">
+          <summary className="cursor-pointer text-sm font-medium">{t("savings.advanced")}</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label={t("savings.orgFeePct")} hint={money(plan.orgFee)}>
+              <Input
+                type="number"
+                step="0.1"
+                min="0"
+                value={input.orgFeePct}
+                onChange={(e) => patch({ orgFeePct: Number(e.target.value) })}
+              />
+            </Field>
+            <Field label={t("savings.orgFeeUpfrontPct")} hint={money(plan.orgFeeUpfront)}>
+              <Input
+                type="number"
+                step="1"
+                min="0"
+                max="100"
+                value={input.orgFeeUpfrontPct}
+                onChange={(e) => patch({ orgFeeUpfrontPct: Number(e.target.value) })}
+              />
+            </Field>
+            <Field label={t("savings.orgFeeInstalments")}>
+              <Input
+                type="number"
+                step="1"
+                min="0"
+                value={input.orgFeeInstalments}
+                onChange={(e) => patch({ orgFeeInstalments: Number(e.target.value) })}
+              />
+            </Field>
+            <div />
+            {/* the BDDK gates are law, not preference — but they change,
+                and an old quote has to reproduce under the regime it was
+                signed under, so they live on the plan */}
+            <Field label={t("savings.deliveryRatioPct")} hint={t("savings.bddkHint")}>
+              <Input
+                type="number"
+                step="1"
+                min="1"
+                max="100"
+                value={input.deliveryRatioPct}
+                onChange={(e) => patch({ deliveryRatioPct: Number(e.target.value) })}
+              />
+            </Field>
+            <Field label={t("savings.minDeliveryDays")} hint={t("savings.bddkHint")}>
+              <Input
+                type="number"
+                step="1"
+                min="0"
+                value={input.minDeliveryDays}
+                onChange={(e) => patch({ minDeliveryDays: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+        </details>
+      </div>
+    </PlanCard>
+  );
+  const compliance = <SavingsCompliancePanel plan={plan} onApply={patch} />;
+  const afford = mode === "budgetToPrice" ? (
+    <PlanCard id="evim-afford" title={t("savings.affordTitle")}>
+      <div>
+        {affordable ? (
+          <>
+            <Figure size="lg">{money(affordable.contractValue)}</Figure>
+            <p className="mt-1 text-xs text-zinc-500">
+              {t("savings.affordHint", {
+                budget: money(budget),
+                period: affordable.plan.deliveryPeriod ?? 0,
+              })}
+            </p>
+            <Button
+              className="mt-3"
+              onClick={() =>
+                patch({
+                  contractValue: affordable.contractValue,
+                  downPayment: affordable.plan.input.downPayment,
+                  firstInstalment: budget,
+                })
+              }
+            >
+              {t("savings.useThisPrice")}
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm text-zinc-500">{t("savings.affordNone")}</p>
+        )}
+      </div>
+    </PlanCard>
+  ) : null;
+  const target = mode === "targetDate" ? (
+    <PlanCard id="evim-target" title={t("savings.targetTitle")}>
+      <div>
+        {!targetDate ? (
+          <p className="text-sm text-zinc-500">{t("savings.targetPrompt")}</p>
+        ) : targeted && "error" in targeted ? (
+          <p className="text-sm font-medium text-red-600 dark:text-red-400">
+            {t(`savings.targetError_${targeted.error}`)}
+          </p>
+        ) : targeted ? (
+          <>
+            <Figure size="lg">{money(targeted.firstInstalment)}</Figure>
+            <p className="mt-1 text-xs text-zinc-500">
+              {t("savings.targetHint", {
+                period: targeted.period,
+                date: targeted.plan.deliveryDate!,
+              })}
+            </p>
+            <Button className="mt-3" onClick={() => patch({ firstInstalment: targeted.firstInstalment })}>
+              {t("savings.useThisInstalment")}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </PlanCard>
+  ) : null;
+  const summary = (
+    <PlanCard id="evim-summary" title={t("savings.summaryTitle")}>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[var(--edge-soft)] bg-[var(--edge-soft)] sm:grid-cols-4">
+        <Stat label={t("savings.statDelivery")} value={plan.deliveryDate ?? "—"} />
+        <Stat
+          label={t("savings.statDeliveryRatio")}
+          value={plan.deliveryRatio != null ? `${(plan.deliveryRatio * 100).toFixed(2)}%` : "—"}
+        />
+        <Stat label={t("savings.statTerm")} value={String(plan.termMonths)} />
+        <Stat label={t("savings.statSpread")} value={`${plan.spreadRatio.toFixed(4)}x`} />
+        <Stat label={t("savings.statCashAtSigning")} value={money(plan.cashAtSigning)} />
+        <Stat
+          label={t("savings.statCashUntilDelivery")}
+          value={plan.cashUntilDelivery != null ? money(plan.cashUntilDelivery) : "—"}
+        />
+        <Stat label={t("savings.statOrgFee")} value={money(plan.orgFee)} />
+        <Stat label={t("savings.statTotalCost")} value={money(plan.totalCost)} />
+      </div>
+    </PlanCard>
+  );
+  const chart = (
+    <PlanCard id="evim-chart" title={t("savings.chartTitle")}>
+      <SavingsChart plan={plan} />
+    </PlanCard>
+  );
+  const delay = (
+    <PlanCard id="evim-delay" title={t("savings.delayTitle")} footer={t("savings.delayHint")}>
+      <ul className="-my-3 divide-y divide-[var(--edge-soft)]">
+        {delays.map(({ months, startDate, plan: delayed }) => (
+          <li key={months} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
+            <span className="text-zinc-500">{t("savings.delayMonths", { count: months })}</span>
+            <span className="tnum">{startDate}</span>
+            <span className="tnum">{delayed.deliveryDate ?? "—"}</span>
+          </li>
+        ))}
+      </ul>
+    </PlanCard>
+  );
+  // every month of the term: the long one, so it keeps to a size and the rest waits behind Show all
+  const schedule = (
+    <PlanCard
+      id="evim-schedule"
+      size="L"
+      title={t("savings.scheduleTitle")}
+      actions={<span className="text-xs text-zinc-500">{t("savings.rowCount", { count: plan.termMonths })}</span>}
+    >
+      <div className="-mx-3 -my-3">
+        <SavingsSchedule plan={plan} />
+      </div>
+    </PlanCard>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1600px]">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h1 className="text-xl font-bold">{t("nav.planner")}</h1>
+        <div className="flex items-center gap-2">
+          <PageLayoutButton canvas={canvas} />
+          <Badge tone="zinc">TRY</Badge>
         </div>
       </div>
+      {tabs}
+      <p className="max-w-2xl text-sm text-zinc-500">{t("savings.subtitle")}</p>
+
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          { id: "plan", label: t("pageLayout.evimPlan"), w: 12, node: planBar },
+          { id: "inputs", label: t("savings.inputsTitle"), w: 6, node: inputs },
+          { id: "compliance", label: t("savings.complianceTitle"), w: 6, node: compliance },
+          afford && { id: "afford", label: t("savings.affordTitle"), w: 6, node: afford },
+          target && { id: "target", label: t("savings.targetTitle"), w: 6, node: target },
+          { id: "summary", label: t("savings.summaryTitle"), w: 6, node: summary },
+          { id: "chart", label: t("savings.chartTitle"), w: 6, node: chart },
+          { id: "delay", label: t("savings.delayTitle"), w: 6, node: delay },
+          { id: "schedule", label: t("savings.scheduleTitle"), w: 6, node: schedule },
+        ]}
+      >
+        {planBar}
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className="min-w-0 space-y-4">
+            {inputs}
+            {compliance}
+          </div>
+          <div className="min-w-0 space-y-4">
+            {afford}
+            {target}
+            {summary}
+            {chart}
+            {delay}
+            {schedule}
+          </div>
+        </div>
+      </PageCanvas>
     </div>
   );
 }

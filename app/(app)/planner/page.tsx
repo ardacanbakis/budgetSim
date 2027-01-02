@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { CSSProperties, Fragment, ReactNode, Suspense, useEffect, useState } from "react";
+import { CSSProperties, Fragment, ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { HorizonSlider, horizonLabel } from "@/components/horizonSlider";
@@ -57,6 +57,7 @@ import { PocketPlan } from "@/components/pocket/plan";
 import { pocketable } from "@/components/pocket/pocketable";
 import { NoteCard, PocketPage, Segmented } from "@/components/pocket/kit";
 import { TimelineTab } from "@/components/timelineTab";
+import { DebtCalendarTab } from "@/components/debtCalendar";
 import { POCKET_KEYS, usePocketFlag } from "@/lib/ui/pocket/prefs";
 import { useCardSpendSettings } from "@/lib/useCardSpend";
 import { buildPlanningBook } from "@/lib/domain/cardSpend";
@@ -141,7 +142,7 @@ const PocketTimeline = dynamic(() => import("@/components/pocket/timeline").then
 });
 
 // the Timeline first: what's really coming, from the ledger; then the what-ifs
-const PLAN_TABS = ["timeline", "forecast", "evim", "loan"] as const;
+const PLAN_TABS = ["timeline", "debts", "forecast", "evim", "loan"] as const;
 type PlanTab = (typeof PLAN_TABS)[number];
 
 function PlanPage() {
@@ -178,12 +179,13 @@ function PocketPlanScreen() {
   const params = useSearchParams();
   const [noteDismissed, dismissNote] = usePocketFlag(`${POCKET_KEYS.note}/planner`);
   const tab: PlanTab = parseTab(params.get("tab"), PLAN_TABS, "timeline");
-  // the phone's two: what's coming, and the forecast's cards; the other two are desk pages
+  const entered = useEntered(tab === "timeline");
+  // the phone's three: what's coming, the debts by day, and the forecast's cards; the other two are desk pages
   const picker = (
     <Segmented<PlanTab>
       label={t("nav.planner")}
       value={tab}
-      options={(["timeline", "forecast"] as const).map((id) => ({ value: id, label: planTabLabel(id, t) }))}
+      options={(["timeline", "debts", "forecast"] as const).map((id) => ({ value: id, label: planTabLabel(id, t) }))}
       onChange={(id) => replaceQuery(id === "timeline" ? "/planner" : `/planner?tab=${id}`)}
       fit
     />
@@ -193,7 +195,14 @@ function PocketPlanScreen() {
     return (
       <PocketPage title={t("nav.planner")}>
         {picker}
-        <PocketTimeline key={account ?? ""} accountParam={account} />
+        <PocketTimeline key={account ?? ""} accountParam={account} entered={entered} />
+      </PocketPage>
+    );
+  }
+  if (tab === "debts") {
+    return (
+      <PocketPage title={t("nav.planner")}>
+        <DebtCalendarTab tabs={picker} heading={false} />
       </PocketPage>
     );
   }
@@ -213,16 +222,26 @@ function PocketPlanScreen() {
 
 export default pocketable(PlanPage, PocketPlanPage);
 
+/** Whether the Timeline has been centred on today since its tab was opened (useTodayJump); leaving the tab forgets it. */
+function useEntered(open: boolean) {
+  const entered = useRef(false);
+  useEffect(() => {
+    if (!open) entered.current = false;
+  }, [open]);
+  return entered;
+}
+
 /** A Plan tab's name. */
 function planTabLabel(id: PlanTab, t: (key: string) => string): string {
-  return id === "timeline" ? t("pages.next12") : id === "forecast" ? t("pages.forecast") : id === "evim" ? t("nav.savings") : t("pages.loanSimulator");
+  return id === "timeline" ? t("pages.next12") : id === "debts" ? t("debtCal.tab") : id === "forecast" ? t("pages.forecast") : id === "evim" ? t("nav.savings") : t("pages.loanSimulator");
 }
 
 /**
  * Plan: what's coming, then the what-ifs, as tabs. Next 12 months first (the
  * Timeline, components/timelineTab.tsx: the ledger, the cards' statements
  * and the recurring items laid out, day by day, with each cash account's
- * balance; ?account= picks one), then the Forecast (years ahead, scenarios),
+ * balance; ?account= picks one) and the Debt calendar (?tab=debts,
+ * components/debtCalendar.tsx), then the Forecast (years ahead, scenarios),
  * Evim sistemi and the loan simulator. The open tab lives in the URL
  * (/planner is the Timeline; ?tab=forecast, ?tab=evim, ?tab=loan), so /savings
  * and the Timeline's old address in Reports can redirect here and a link
@@ -234,6 +253,7 @@ function PlanScreen() {
   const { t } = useI18n();
   const params = useSearchParams();
   const tab: PlanTab = parseTab(params.get("tab"), PLAN_TABS, "timeline");
+  const entered = useEntered(tab === "timeline");
 
   const tabs = (
     <div role="tablist" aria-label={t("nav.planner")} className="pocket-scroll-x flex gap-1 overflow-x-auto border-b border-[var(--edge)]">
@@ -258,9 +278,10 @@ function PlanScreen() {
 
   if (tab === "evim") return <EvimTab tabs={tabs} />;
   if (tab === "loan") return <LoanSimulator tabs={tabs} />;
+  if (tab === "debts") return <DebtCalendarTab tabs={tabs} />;
   if (tab === "forecast") return <ForecastTab tabs={tabs} />;
   const account = params.get("account");
-  return <TimelineTab key={account ?? ""} tabs={tabs} accountParam={account} />;
+  return <TimelineTab key={account ?? ""} tabs={tabs} accountParam={account} entered={entered} />;
 }
 
 /** The forecast: today's ledger, recurring items and a scenario's what-ifs, run forward. */

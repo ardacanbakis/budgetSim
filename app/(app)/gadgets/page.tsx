@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { ReactNode, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { ConverterCard } from "@/components/converterCard";
 import { InflationCard } from "@/components/inflationCard";
@@ -11,6 +11,7 @@ import { RateHistoryCard } from "@/components/rateHistoryCard";
 import { TimersCard } from "@/components/timersCard";
 import { TodoCard } from "@/components/todoCard";
 import { Spinner } from "@/components/ui";
+import { PageCanvas, PageCanvasState, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { replaceQuery } from "@/lib/ui/shallowUrl";
 import { parseTab } from "@/lib/ui/urlTab";
@@ -40,14 +41,18 @@ function GadgetsScreen() {
   const params = useSearchParams();
   const pocket = usePocket();
   const tab: Tab = parseTab(params.get("tab"), TABS, "tools");
+  const canvas = usePageCanvas(tab === "journal" ? "journal" : "gadgets");
   const pick = (next: Tab) => replaceQuery(next === "tools" ? "/gadgets" : `/gadgets?tab=${next}`);
   const labels: Record<Tab, string> = { tools: t("journal.tabTools"), journal: t("todos.tab") };
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold">{t("gadgets.title")}</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t(tab === "journal" ? "todos.intro" : "gadgets.intro")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold">{t("gadgets.title")}</h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t(tab === "journal" ? "todos.intro" : "gadgets.intro")}</p>
+        </div>
+        <PageLayoutButton canvas={canvas} />
       </div>
       {pocket ? (
         <Segmented<Tab> label={t("journal.tabs")} value={tab} options={TABS.map((id) => ({ value: id, label: labels[id] }))} onChange={pick} />
@@ -71,43 +76,60 @@ function GadgetsScreen() {
           ))}
         </div>
       )}
-      {tab === "journal" ? <Notes /> : <Tools />}
+      {tab === "journal" ? <Notes canvas={canvas} /> : <Tools canvas={canvas} />}
     </div>
   );
 }
 
 /** The journal, and the to-do list beside it; on a narrow screen the list comes first, as the journal only grows. */
-function Notes() {
+function Notes({ canvas }: { canvas: PageCanvasState }) {
+  const { t } = useI18n();
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <TodoCard className="lg:order-last" />
-      <JournalTab />
-    </div>
+    <PageCanvas
+      canvas={canvas}
+      sections={[
+        { id: "journal", label: t("pageLayout.journal"), w: 8, node: <JournalTab /> },
+        { id: "todos", label: t("pageLayout.todos"), w: 4, node: <TodoCard /> },
+      ]}
+    >
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <TodoCard className="lg:order-last" />
+        <JournalTab />
+      </div>
+    </PageCanvas>
   );
 }
 
-function Tools() {
+function Tools({ canvas }: { canvas: PageCanvasState }) {
+  const { t } = useI18n();
+  const gadget = (id: string, label: string, card: ReactNode) => ({
+    id,
+    w: 6 as const,
+    label,
+    node: (
+      <section key={id} data-gadget={id}>
+        {card}
+      </section>
+    ),
+  });
+  const timers = gadget("timers", t("pageLayout.timers"), <TimersCard />);
+  const history = gadget("history", t("pageLayout.rateHistory"), <RateHistoryCard />);
+  const converter = gadget("converter", t("pageLayout.converter"), <ConverterCard />);
+  const alerts = gadget("alerts", t("pageLayout.alerts"), <RateAlertsCard />);
+  const inflation = gadget("inflation", t("pageLayout.inflation"), <InflationCard />);
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="space-y-4">
-        <section data-gadget="timers">
-          <TimersCard />
-        </section>
-        <section data-gadget="history">
-          <RateHistoryCard />
-        </section>
+    <PageCanvas canvas={canvas} sections={[timers, converter, history, alerts, inflation]}>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="space-y-4">
+          {timers.node}
+          {history.node}
+        </div>
+        <div className="space-y-4">
+          {converter.node}
+          {alerts.node}
+          {inflation.node}
+        </div>
       </div>
-      <div className="space-y-4">
-        <section data-gadget="converter">
-          <ConverterCard />
-        </section>
-        <section data-gadget="alerts">
-          <RateAlertsCard />
-        </section>
-        <section data-gadget="inflation">
-          <InflationCard />
-        </section>
-      </div>
-    </div>
+    </PageCanvas>
   );
 }

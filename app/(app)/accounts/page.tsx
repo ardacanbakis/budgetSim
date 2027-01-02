@@ -24,6 +24,7 @@ import { AdjustBalanceModal } from "@/components/adjustBalanceModal";
 import { CURRENCIES, CURRENCY_META, Currency, formatAmount } from "@/lib/domain/currencies";
 import { convert, UsdPerMap } from "@/lib/domain/fx";
 import { useFormatDate } from "@/lib/useFormatDate";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, columnClass, useColumns } from "@/components/columns";
 import { ViewSwitcher } from "@/components/viewSwitcher";
@@ -92,6 +93,8 @@ function PortfolioScreen() {
   // shape is how each holding is drawn; `columns` above is the page's own
   // master-detail vs stacked layout, which is a different question
   const view = useSurfaceView("accounts");
+  // each view has its own sections, so its own arrangement
+  const canvas = usePageCanvas(seg === "all" ? "portfolio" : `portfolio-${seg}`);
   const hideEmpty = useLocalToggle("renovator-portfolio-hide-empty", false);
   const [editing, setEditing] = useState<Account | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -490,6 +493,181 @@ function PortfolioScreen() {
   const nothingListed =
     sections.every((section) => section.items.length === 0) && cardLines.length === 0 && loanLines.length === 0;
 
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const summary = seg === "debts" ? <DebtSummary overview={debts?.overview ?? null} display={displayCurrency} /> : null;
+  const holdings = sections
+    .filter((section) => section.items.length > 0)
+    .map((section) => ({
+      id: section.key,
+      label: section.title,
+      w: 6 as const,
+      node: (
+        <Card key={section.key}>
+          <CardHeader title={section.title} />
+          {sectionBody(section.items)}
+        </Card>
+      ),
+    }));
+  const cardsCard = cardLines.length > 0 ? (
+    <Card>
+      <CardHeader title={t("debt.cards")} />
+      <div className="space-y-0.5 p-2">{cardLines.map(cardRow)}</div>
+    </Card>
+  ) : null;
+  const loansCard = loanLines.some((l) => l.item.direction !== "lent") ? (
+    <Card>
+      <CardHeader title={t("loans.title")} />
+      <div className="space-y-0.5 p-2">{loanLines.filter((l) => l.item.direction !== "lent").map(loanRow)}</div>
+    </Card>
+  ) : null;
+  const lentCard = loanLines.some((l) => l.item.direction === "lent") ? (
+    <Card>
+      <CardHeader title={t("debts.owedToYou")} />
+      <div className="space-y-0.5 p-2" data-owed-to-you-list>
+        {loanLines.filter((l) => l.item.direction === "lent").map(loanRow)}
+      </div>
+    </Card>
+  ) : null;
+  const emptyNote = nothingListed ? (
+    <EmptyState>{seg === "debts" ? t("pages.noDebts") : t("accounts.empty")}</EmptyState>
+  ) : null;
+  const paidOff = seg === "debts" ? <PaidOffDebts onOpen={chooseLoan} activeId={openLoan?.id ?? null} /> : null;
+  const archivedList = showAssets && archived.length > 0 ? (
+    <details>
+      <summary className="cursor-pointer text-sm text-zinc-500">
+        {t("accounts.archived")} ({archived.length})
+      </summary>
+      <Card className="mt-2">
+        {sectionBody(archived)}
+      </Card>
+    </details>
+  ) : null;
+  const detail = (
+    <Card className="lg:sticky lg:top-16">
+      {openLoan ? (
+        <LoanPane
+          key={openLoan.id}
+          loan={openLoan}
+          display={displayCurrency}
+          usdPer={usdPer}
+          onDeleted={() => replaceQuery(portfolioHref({ view: seg }))}
+        />
+      ) : query.loan && !loans.isLoading ? (
+        <div className="p-8 text-center text-sm text-zinc-400">{t("pages.loanNotFound")}</div>
+      ) : !selected ? (
+        <div className="p-8 text-center text-sm text-zinc-400">
+          {seg === "debts" ? t("pages.selectLoanHint") : t("portfolio.selectHint")}
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--edge-soft)] p-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-semibold">{selected.name}</span>
+                <Badge tone={selected.kind === "credit_card" ? "red" : selected.kind === "crypto" ? "sky" : selected.kind === "gold" ? "amber" : "zinc"}>
+                  {selected.kind === "credit_card" ? t("accounts.creditCard") : t(`currency.${selected.currency}`)}
+                </Badge>
+                {selected.archived ? <Badge tone="red">{t("accounts.archived")}</Badge> : null}
+              </div>
+              <div className={`mt-1 text-3xl font-bold tabular-nums ${selected.kind === "credit_card" && (balances.get(selected.id) ?? 0) < 0 ? "text-red-600" : ""}`}>
+                {(() => {
+                  const shown = figure(selected, balances.get(selected.id) ?? 0);
+                  return formatAmount(shown.amount, shown.currency, locale);
+                })()}
+              </div>
+              {rates.data && figure(selected, 0).currency !== displayCurrency ? (
+                <div className="text-sm text-zinc-400 tabular-nums">
+                  ≈ {(() => {
+                    const converted = convert(balances.get(selected.id) ?? 0, selected.currency, displayCurrency, rates.data.usdPer);
+                    return converted != null ? formatAmount(converted, displayCurrency, locale) : t("common.rateUnavailable");
+                  })()}
+                </div>
+              ) : null}
+              {selected.kind === "credit_card" && selected.paymentDay ? (
+                <div className="mt-1 text-xs text-zinc-500">
+                  📅 {t("accounts.paymentDueOn", { day: ordinal(selected.paymentDay, locale) })}
+                </div>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {/* a mixed gold account is corrected by editing its holdings */}
+              {!selected.archived && !mixed(selected) && selected.kind !== "credit_card" ? (
+                <Button variant="ghost" onClick={() => setAdjusting(true)}>
+                  ± {t("adjust.title")}
+                </Button>
+              ) : null}
+              {/* foreign cash a middleman turns into lira */}
+              {!selected.archived && selected.kind === "fiat" && middlemanTargets(selected, accounts.data ?? []).length > 0 ? (
+                <Button variant="ghost" onClick={() => setConverting(true)}>
+                  ⇄ {t("middleman.button")}
+                </Button>
+              ) : null}
+              {/* gold the kuyumcu turns into cash */}
+              {!selected.archived &&
+              selected.kind === "gold" &&
+              (balances.get(selected.id) ?? 0) > 0 &&
+              goldSaleTargets(accounts.data ?? []).length > 0 ? (
+                <Button variant="ghost" onClick={() => setSelling(true)}>
+                  🪙 {t("goldSale.button")}
+                </Button>
+              ) : null}
+              <Button variant="ghost" onClick={() => setEditing(selected)}>
+                {t("common.edit")}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => updateAccount.mutate({ id: selected.id, patch: { archived: !selected.archived } })}
+              >
+                {selected.archived ? t("accounts.unarchive") : t("accounts.archive")}
+              </Button>
+            </div>
+          </div>
+
+          {mixed(selected) ? (
+            <div className="border-b border-[var(--edge-soft)]" data-account-holdings>
+              <p className="px-4 pt-3 text-[10px] font-medium uppercase tracking-wide text-zinc-400">{t("gold.holdings")}</p>
+              <HoldingsList holdings={selected.holdings!} prices={rates.data?.goldTry} />
+            </div>
+          ) : null}
+
+          <RecentChanges account={selected} balanceNow={balances.get(selected.id) ?? 0} />
+
+          <HistoryUpcoming
+            className="pb-2"
+            historyCount={completed.length}
+            upcomingCount={upcoming.length}
+            historyAction={
+              <button onClick={() => setLatestFirst(!latestFirst)} className="text-xs text-teal-600 hover:underline">
+                {latestFirst ? t("portfolio.sortLatest") : t("portfolio.sortOldest")} ⇅
+              </button>
+            }
+            upcoming={
+              <ul className="max-h-[60vh] divide-y divide-[var(--edge-soft)] overflow-y-auto" data-account-upcoming>
+                {upcoming.map(historyRow)}
+              </ul>
+            }
+            history={
+              <div className="max-h-[60vh] overflow-y-auto" data-account-history>
+                {completedMonths.map(([month, { items, net }]) => (
+                  <div key={month}>
+                    <div className="flex items-center justify-between px-4 pt-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{monthLabel(month)}</span>
+                      <span className={`text-[11px] font-semibold tabular-nums ${net >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        {net >= 0 ? "+" : "−"}
+                        {formatAmount(Math.abs(net), selected.currency, locale)}
+                      </span>
+                    </div>
+                    <ul className="divide-y divide-[var(--edge-soft)]">{items.map(historyRow)}</ul>
+                  </div>
+                ))}
+              </div>
+            }
+          />
+        </>
+      )}
+    </Card>
+  );
+
   return (
     <div className={`mx-auto space-y-4 ${columns === 1 ? "max-w-6xl 3xl:max-w-[1700px]" : "max-w-none"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -514,6 +692,7 @@ function PortfolioScreen() {
             onColumns={view.setColumns}
           />
           <ColumnsToggle columns={columns} onChange={setColumns} max={2} />
+          <PageLayoutButton canvas={canvas} />
           <Button variant="primary" onClick={() => setModalOpen(true)}>
             + {t("accounts.newAccount")}
           </Button>
@@ -534,186 +713,36 @@ function PortfolioScreen() {
         ))}
       </div>
 
-      {seg === "debts" ? <DebtSummary overview={debts?.overview ?? null} display={displayCurrency} /> : null}
-
-      <div
-        className={
-          columns === 1
-            ? "grid items-start gap-4 lg:grid-cols-[minmax(320px,2fr)_3fr]"
-            : "space-y-4"
-        }
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          summary && { id: "summary", label: t("pageLayout.debtSummary"), w: 12, node: summary },
+          emptyNote && { id: "empty", label: t("portfolio.title"), w: 6, node: emptyNote },
+          ...holdings,
+          cardsCard && { id: "cards", label: t("debt.cards"), w: 6, node: cardsCard },
+          loansCard && { id: "loans", label: t("loans.title"), w: 6, node: loansCard },
+          lentCard && { id: "lent", label: t("debts.owedToYou"), w: 6, node: lentCard },
+          paidOff && { id: "paid-off", label: t("pageLayout.paidOff"), w: 6, node: paidOff },
+          archivedList && { id: "archived", label: t("pageLayout.archived"), w: 6, node: archivedList },
+          { id: "details", label: t("pageLayout.details"), w: 6, node: detail },
+        ]}
       >
-        {/* left: sections */}
-        <div className={columns === 1 ? "space-y-4" : columnClass(columns)}>
-          {sections.map((section) =>
-            section.items.length === 0 ? null : (
-              <Card key={section.key}>
-                <CardHeader title={section.title} />
-                {sectionBody(section.items)}
-              </Card>
-            )
-          )}
-          {cardLines.length > 0 ? (
-            <Card>
-              <CardHeader title={t("debt.cards")} />
-              <div className="space-y-0.5 p-2">{cardLines.map(cardRow)}</div>
-            </Card>
-          ) : null}
-          {loanLines.some((l) => l.item.direction !== "lent") ? (
-            <Card>
-              <CardHeader title={t("loans.title")} />
-              <div className="space-y-0.5 p-2">{loanLines.filter((l) => l.item.direction !== "lent").map(loanRow)}</div>
-            </Card>
-          ) : null}
-          {loanLines.some((l) => l.item.direction === "lent") ? (
-            <Card>
-              <CardHeader title={t("debts.owedToYou")} />
-              <div className="space-y-0.5 p-2" data-owed-to-you-list>
-                {loanLines.filter((l) => l.item.direction === "lent").map(loanRow)}
-              </div>
-            </Card>
-          ) : null}
-          {nothingListed ? (
-            <EmptyState>{seg === "debts" ? t("pages.noDebts") : t("accounts.empty")}</EmptyState>
-          ) : null}
-          {seg === "debts" ? <PaidOffDebts onOpen={chooseLoan} activeId={openLoan?.id ?? null} /> : null}
-          {showAssets && archived.length > 0 ? (
-            <details>
-              <summary className="cursor-pointer text-sm text-zinc-500">
-                {t("accounts.archived")} ({archived.length})
-              </summary>
-              <Card className="mt-2">
-                {sectionBody(archived)}
-              </Card>
-            </details>
-          ) : null}
+        {summary}
+        <div className={columns === 1 ? "grid items-start gap-4 lg:grid-cols-[minmax(320px,2fr)_3fr]" : "space-y-4"}>
+          {/* left: sections */}
+          <div className={columns === 1 ? "space-y-4" : columnClass(columns)}>
+            {holdings.map((section) => section.node)}
+            {cardsCard}
+            {loansCard}
+            {lentCard}
+            {emptyNote}
+            {paidOff}
+            {archivedList}
+          </div>
+          {/* right: detail + history */}
+          {detail}
         </div>
-
-        {/* right: detail + history */}
-        <Card className="lg:sticky lg:top-16">
-          {openLoan ? (
-            <LoanPane
-              key={openLoan.id}
-              loan={openLoan}
-              display={displayCurrency}
-              usdPer={usdPer}
-              onDeleted={() => replaceQuery(portfolioHref({ view: seg }))}
-            />
-          ) : query.loan && !loans.isLoading ? (
-            <div className="p-8 text-center text-sm text-zinc-400">{t("pages.loanNotFound")}</div>
-          ) : !selected ? (
-            <div className="p-8 text-center text-sm text-zinc-400">
-              {seg === "debts" ? t("pages.selectLoanHint") : t("portfolio.selectHint")}
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--edge-soft)] p-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg font-semibold">{selected.name}</span>
-                    <Badge tone={selected.kind === "credit_card" ? "red" : selected.kind === "crypto" ? "sky" : selected.kind === "gold" ? "amber" : "zinc"}>
-                      {selected.kind === "credit_card" ? t("accounts.creditCard") : t(`currency.${selected.currency}`)}
-                    </Badge>
-                    {selected.archived ? <Badge tone="red">{t("accounts.archived")}</Badge> : null}
-                  </div>
-                  <div className={`mt-1 text-3xl font-bold tabular-nums ${selected.kind === "credit_card" && (balances.get(selected.id) ?? 0) < 0 ? "text-red-600" : ""}`}>
-                    {(() => {
-                      const shown = figure(selected, balances.get(selected.id) ?? 0);
-                      return formatAmount(shown.amount, shown.currency, locale);
-                    })()}
-                  </div>
-                  {rates.data && figure(selected, 0).currency !== displayCurrency ? (
-                    <div className="text-sm text-zinc-400 tabular-nums">
-                      ≈ {(() => {
-                        const converted = convert(balances.get(selected.id) ?? 0, selected.currency, displayCurrency, rates.data.usdPer);
-                        return converted != null ? formatAmount(converted, displayCurrency, locale) : t("common.rateUnavailable");
-                      })()}
-                    </div>
-                  ) : null}
-                  {selected.kind === "credit_card" && selected.paymentDay ? (
-                    <div className="mt-1 text-xs text-zinc-500">
-                      📅 {t("accounts.paymentDueOn", { day: ordinal(selected.paymentDay, locale) })}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {/* a mixed gold account is corrected by editing its holdings */}
-                  {!selected.archived && !mixed(selected) && selected.kind !== "credit_card" ? (
-                    <Button variant="ghost" onClick={() => setAdjusting(true)}>
-                      ± {t("adjust.title")}
-                    </Button>
-                  ) : null}
-                  {/* foreign cash a middleman turns into lira */}
-                  {!selected.archived && selected.kind === "fiat" && middlemanTargets(selected, accounts.data ?? []).length > 0 ? (
-                    <Button variant="ghost" onClick={() => setConverting(true)}>
-                      ⇄ {t("middleman.button")}
-                    </Button>
-                  ) : null}
-                  {/* gold the kuyumcu turns into cash */}
-                  {!selected.archived &&
-                  selected.kind === "gold" &&
-                  (balances.get(selected.id) ?? 0) > 0 &&
-                  goldSaleTargets(accounts.data ?? []).length > 0 ? (
-                    <Button variant="ghost" onClick={() => setSelling(true)}>
-                      🪙 {t("goldSale.button")}
-                    </Button>
-                  ) : null}
-                  <Button variant="ghost" onClick={() => setEditing(selected)}>
-                    {t("common.edit")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => updateAccount.mutate({ id: selected.id, patch: { archived: !selected.archived } })}
-                  >
-                    {selected.archived ? t("accounts.unarchive") : t("accounts.archive")}
-                  </Button>
-                </div>
-              </div>
-
-              {mixed(selected) ? (
-                <div className="border-b border-[var(--edge-soft)]" data-account-holdings>
-                  <p className="px-4 pt-3 text-[10px] font-medium uppercase tracking-wide text-zinc-400">{t("gold.holdings")}</p>
-                  <HoldingsList holdings={selected.holdings!} prices={rates.data?.goldTry} />
-                </div>
-              ) : null}
-
-              <RecentChanges account={selected} balanceNow={balances.get(selected.id) ?? 0} />
-
-              <HistoryUpcoming
-                className="pb-2"
-                historyCount={completed.length}
-                upcomingCount={upcoming.length}
-                historyAction={
-                  <button onClick={() => setLatestFirst(!latestFirst)} className="text-xs text-teal-600 hover:underline">
-                    {latestFirst ? t("portfolio.sortLatest") : t("portfolio.sortOldest")} ⇅
-                  </button>
-                }
-                upcoming={
-                  <ul className="max-h-[60vh] divide-y divide-[var(--edge-soft)] overflow-y-auto" data-account-upcoming>
-                    {upcoming.map(historyRow)}
-                  </ul>
-                }
-                history={
-                  <div className="max-h-[60vh] overflow-y-auto" data-account-history>
-                    {completedMonths.map(([month, { items, net }]) => (
-                      <div key={month}>
-                        <div className="flex items-center justify-between px-4 pt-2">
-                          <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{monthLabel(month)}</span>
-                          <span className={`text-[11px] font-semibold tabular-nums ${net >= 0 ? "text-green-600" : "text-red-600"}`}>
-                            {net >= 0 ? "+" : "−"}
-                            {formatAmount(Math.abs(net), selected.currency, locale)}
-                          </span>
-                        </div>
-                        <ul className="divide-y divide-[var(--edge-soft)]">{items.map(historyRow)}</ul>
-                      </div>
-                    ))}
-                  </div>
-                }
-              />
-            </>
-          )}
-        </Card>
-      </div>
+      </PageCanvas>
 
       <EditModal
         tx={editingTx}

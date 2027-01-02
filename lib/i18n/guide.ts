@@ -27,7 +27,7 @@ export const en = {
   pages4: "**Cards**: each credit card's statements, payments and limit, and **Big purchases** paid in instalments.",
   pages5: "**VICTVS**: your sessions, what's unpaid, and the payouts to expect.",
   pages6: "**Reports**: looking back. **Monthly**, **Spending**, **Net worth** and **Assets**.",
-  pages7: "**Plan**: looking ahead. **Next 12 months**, **Forecast**, **Evim sistemi** and **Loan simulator**.",
+  pages7: "**Plan**: looking ahead. **Next 12 months**, **Debt calendar**, **Forecast**, **Evim sistemi** and **Loan simulator**.",
   pages8: "**Gadgets**: timers, a currency converter, rate alerts and an inflation calculator, plus **Journal & to-dos** for a diary, notes and a to-do list.",
   pages9: "**Quick jump**: press Ctrl K (⌘K on a Mac) and type a few letters of any page or account.",
 
@@ -45,12 +45,14 @@ export const en = {
   dashboard4: "Click a card to open its panel: its width (from **¼** to **Full** on a wide screen; half or full on a tablet), its height (**Fit** grows with what the card shows; **Short**, **Medium** and **Tall** scroll inside), its place, what it shows, and **Remove from the dashboard**.",
   dashboard5: "**✕** takes a card off; **Add a card**, under the drawing, brings one back. **Edit layout** on the dashboard itself does the same, on the real cards.",
   dashboard6: "**Copy the … layout here** starts one layout from the other; **Reset this layout** goes back to the standard one. Which accounts the dashboard lists is chosen in **Dashboard accounts**, under the layout.",
+  dashboard7: "The other pages have **Edit layout** at the top too: move, resize or hide their sections. Each page keeps its own arrangement, on every device; **Reset this page** gives the usual one back.",
 
   aheadTitle: "Looking ahead: Plan",
-  ahead1: "**Next 12 months** lays out everything coming, day by day: planned transactions, card statements and recurring items, with each cash account's balance after them. Pick one account at the top to follow just that one.",
+  ahead1: "**Next 12 months** lays out everything coming, day by day: planned transactions, card statements and recurring items, with each cash account's balance after them. It opens on today, and **Today** brings you back from any other date. Pick one account at the top to follow just that one.",
   ahead2: "**Lowest point ahead** shows when each account runs lowest. If your lira will run short, it says by when and how much to convert, and **Plan this transfer** fills the transfer in for you.",
   ahead3: "**Forecast** runs your money years ahead: add what-if items, model a weakening lira, and save scenarios to compare. The line under its headline numbers checks its next 12 months against **Next 12 months**, and says why the two can differ.",
   ahead4: "**Evim sistemi** plans a savings-finance purchase; **Loan simulator** works a loan out before you take it.",
+  ahead5: "**Debt calendar** shows every loan payment and card statement on its day, and when each debt finishes. A debt you've finished is offered in the **Journal**, with its amount or without; nothing is written unless you press **Add to journal**.",
 
   backTitle: "Looking back: Reports",
   back1: "**Monthly** is the place to see how a month went: income, spending and what's left, as a chart and a table. It gives the same figures as the dashboard's **Month** card, and **Print monthly report (PDF)** makes a copy.",
@@ -85,7 +87,7 @@ export const tr: typeof en = {
   pages4: "**Kartlar**: her kredi kartının ekstreleri, ödemeleri ve limiti; taksitle ödenen **Büyük alışverişler**.",
   pages5: "**VICTVS**: seansların, ödenmeyenler ve beklenen ödemeler.",
   pages6: "**Raporlar**: geriye bakış. **Aylık**, **Harcama**, **Varlık** ve **Varlıklar**.",
-  pages7: "**Plan**: ileriye bakış. **Önümüzdeki 12 ay**, **Tahmin**, **Evim sistemi** ve **Kredi simülatörü**.",
+  pages7: "**Plan**: ileriye bakış. **Önümüzdeki 12 ay**, **Borç takvimi**, **Tahmin**, **Evim sistemi** ve **Kredi simülatörü**.",
   pages8: "**Araçlar**: sayaçlar, döviz çevirici, kur alarmları ve enflasyon hesaplayıcı; bir de günlüğün, notların ve listen için **Günlük ve yapılacaklar**.",
   pages9: "**Hızlı geçiş**: Ctrl K'ye (Mac'te ⌘K) bas ve herhangi bir sayfanın ya da hesabın birkaç harfini yaz.",
 
@@ -103,12 +105,14 @@ export const tr: typeof en = {
   dashboard4: "Bir karta tıklayınca paneli açılır: genişliği (geniş ekranda **¼**'ten **Tam**'a; tablette yarım ya da tam), yüksekliği (**Sığdır** kartın gösterdiği kadar uzar; **Kısa**, **Orta** ve **Uzun** içinde kayar), yeri, ne gösterdiği ve **Özetten kaldır**.",
   dashboard5: "**✕** bir kartı kaldırır; çizimin altındaki **Kart ekle** geri getirir. Özetin kendisindeki **Düzeni düzenle** de aynısını gerçek kartlar üzerinde yapar.",
   dashboard6: "**… düzenini buraya kopyala** bir düzeni diğerinden başlatır; **Bu düzeni sıfırla** standart düzene döner. Özetin hangi hesapları listeleyeceği, düzenin altındaki **Özetteki hesaplar**'da seçilir.",
+  dashboard7: "Diğer sayfaların üstünde de **Düzeni düzenle** vardır: bölümlerini taşı, boyutlandır ya da gizle. Her sayfa kendi düzenini her cihazda korur; **Bu sayfayı sıfırla** alışılmış düzeni geri getirir.",
 
   aheadTitle: "İleriye bakış: Plan",
-  ahead1: "**Önümüzdeki 12 ay** gelecek her şeyi gün gün dizer: planlanan işlemler, kart ekstreleri ve tekrarlayan kalemler, her nakit hesabın ardından kalan bakiyesiyle. Yalnızca birini izlemek için üstten bir hesap seç.",
+  ahead1: "**Önümüzdeki 12 ay** gelecek her şeyi gün gün dizer: planlanan işlemler, kart ekstreleri ve tekrarlayan kalemler, her nakit hesabın ardından kalan bakiyesiyle. Bugünde açılır; başka bir tarihteyken **Bugün** seni geri getirir. Yalnızca birini izlemek için üstten bir hesap seç.",
   ahead2: "**Önümüzdeki en düşük nokta** her hesabın en çok ne zaman düştüğünü gösterir. Liran yetmeyecekse ne zamana kadar ve ne kadar bozdurman gerektiğini söyler; **Bu transferi planla** transferi senin için doldurur.",
   ahead3: "**Tahmin** paranı yıllar ilerisine taşır: \"ya olursa\" kalemleri ekle, değer kaybeden bir lirayı modelle, karşılaştırmak için senaryolar kaydet. Başlık rakamlarının altındaki satır, önümüzdeki 12 ayını **Önümüzdeki 12 ay** ile karşılaştırır ve ikisinin neden farklı olabileceğini söyler.",
   ahead4: "**Evim sistemi** tasarruf finansmanıyla bir alımı planlar; **Kredi simülatörü** bir krediyi almadan önce hesaplar.",
+  ahead5: "**Borç takvimi** her kredi ödemesini ve kart ekstresini kendi gününde, her borcun ne zaman bittiğini de gösterir. Bitirdiğin bir borç **Günlük**'te önerilir, tutarıyla ya da tutarsız; **Günlüğe ekle** demedikçe hiçbir şey yazılmaz.",
 
   backTitle: "Geriye bakış: Raporlar",
   back1: "**Aylık**, bir ayın nasıl geçtiğini görme yeridir: gelir, harcama ve kalan, grafik ve tablo olarak. Özetteki **Ay** kartıyla aynı rakamları verir; **Aylık raporu yazdır (PDF)** bir kopyasını çıkarır.",

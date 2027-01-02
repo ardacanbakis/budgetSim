@@ -100,6 +100,12 @@ export function DebtSummary({ overview, display }: { overview: DebtOverview | nu
         >
           {t("pages.loanSimulator")} →
         </Link>
+        <Link
+          href="/planner?tab=debts"
+          className="inline-flex items-center px-1 py-1.5 text-sm text-teal-600 hover:underline dark:text-teal-400"
+        >
+          {t("debtCal.openFrom")} →
+        </Link>
       </div>
       <DebtModal open={creating} onClose={() => setCreating(false)} onSaved={(id) => replaceQuery(portfolioHref({ view: "debts", loan: id }))} />
     </div>

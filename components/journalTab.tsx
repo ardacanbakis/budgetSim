@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MilestoneOffers } from "@/components/milestoneOffers";
 import { TodoCheck } from "@/components/todoCard";
 import { Button, Card, EmptyState, Field, Input, Skeleton } from "@/components/ui";
 import { useRepo } from "@/lib/data/provider";
@@ -63,6 +64,8 @@ export function JournalTab() {
           + {t("journal.newEntry")}
         </Button>
       </div>
+
+      <MilestoneOffers />
 
       {/* an edit waits for the list, which says whether its entry still exists */}
       {draft && (draft.id === null || journal.isSuccess) ? (

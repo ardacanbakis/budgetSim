@@ -21,6 +21,7 @@ import {
 import { CombineSuggestion, combineSuggestions, incomeSeries, raise } from "@/lib/domain/incomeSeries";
 import { addDays, todayISO } from "@/lib/domain/recurrence";
 import { TemplateProgress, TemplateStatus, templateProgress } from "@/lib/domain/templateStatus";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { RECURRING_STATUS_FILTER_KEY, useLocalChoice } from "@/lib/prefs";
 import { LABELED_STATUSES, LabelColor, LabeledStatus, SWATCH_CLASS, useLabelColor } from "@/lib/ui/labelColors";
@@ -66,6 +67,7 @@ export function RecurringTab({ tabs, kind }: { tabs: ReactNode; kind: RecurringK
   const [raising, setRaising] = useState<RecurringTemplate | null>(null);
   const statusFilter = useLocalChoice<StatusFilter>(RECURRING_STATUS_FILTER_KEY, STATUS_FILTERS, "all");
   const combine = useCombineSuggestions();
+  const canvas = usePageCanvas(kind);
   const direction: TxDirection = kind === "income" ? "income" : "expense";
   const labelColors: Record<LabeledStatus, LabelColor> = {
     completed: useLabelColor("completed")[0],
@@ -127,13 +129,71 @@ export function RecurringTab({ tabs, kind }: { tabs: ReactNode; kind: RecurringK
     (s) => s === "all" || s === "active" || s === "completed" || counts[s] > 0 || statusFilter.value === s
   );
 
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const filters = (
+    <div className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label={t("recurring.filterStatus")} className="flex flex-wrap rounded-lg border border-[var(--edge)] p-0.5">
+        {statusChips.map((s) => (
+          <button key={s} type="button" aria-pressed={statusFilter.value === s} onClick={() => statusFilter.setValue(s)} className={segmentClass(statusFilter.value === s)}>
+            {t(`recurring.status_${s}`)} <span className="tabular-nums opacity-70">{counts[s]}</span>
+          </button>
+        ))}
+      </div>
+      <Button variant="ghost" className="ml-auto" onClick={() => setColorsOpen(true)}>
+        <span aria-hidden className="inline-flex -space-x-1">
+          {LABELED_STATUSES.map((s) => (
+            <span key={s} className={`h-3 w-3 rounded-full ring-2 ring-[var(--surface)] ${SWATCH_CLASS[labelColors[s]]}`} />
+          ))}
+        </span>
+        {t("recurring.labelColors")}
+      </Button>
+    </div>
+  );
+  const items = shown.length === 0 ? (
+    <EmptyState
+      action={
+        <Button
+          onClick={() => statusFilter.setValue("all")}
+        >
+          {t("recurring.showAll")}
+        </Button>
+      }
+    >
+      {t("recurring.noneMatch")}
+    </EmptyState>
+  ) : (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4">
+      {shown.map((tpl) => (
+        <TemplateCard
+          key={tpl.id}
+          tpl={tpl}
+          progress={progressById.get(tpl.id)}
+          amount={money(tpl)}
+          accountName={accountById.get(tpl.accountId)?.name}
+          colors={labelColors}
+          earlier={mergeSameAmount((seriesOf.get(tpl.id)?.earlier ?? []).map(period))}
+          later={(seriesOf.get(tpl.id)?.later ?? []).map(period)}
+          onEdit={() => setEditing(tpl)}
+          onRaise={(() => {
+            // the next raise follows the last one, even one that hasn't started yet
+            const latest = seriesOf.get(tpl.id)?.latest ?? tpl;
+            return kind === "income" && progressById.get(latest.id)?.status !== "completed" ? () => setRaising(latest) : undefined;
+          })()}
+        />
+      ))}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-5xl space-y-4 3xl:max-w-7xl">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t("tx.title")}</h1>
-        <Button variant="primary" onClick={() => setModalOpen(true)}>
-          + {kind === "income" ? t("income.newIncome") : t("income.newBill")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {list.length > 0 ? <PageLayoutButton canvas={canvas} /> : null}
+          <Button variant="primary" onClick={() => setModalOpen(true)}>
+            + {kind === "income" ? t("income.newIncome") : t("income.newBill")}
+          </Button>
+        </div>
       </div>
 
       {tabs}
@@ -147,60 +207,16 @@ export function RecurringTab({ tabs, kind }: { tabs: ReactNode; kind: RecurringK
       {list.length === 0 ? (
         <EmptyState>{kind === "income" ? t("income.emptyIncome") : t("income.emptyBills")}</EmptyState>
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label={t("recurring.filterStatus")} className="flex flex-wrap rounded-lg border border-[var(--edge)] p-0.5">
-              {statusChips.map((s) => (
-                <button key={s} type="button" aria-pressed={statusFilter.value === s} onClick={() => statusFilter.setValue(s)} className={segmentClass(statusFilter.value === s)}>
-                  {t(`recurring.status_${s}`)} <span className="tabular-nums opacity-70">{counts[s]}</span>
-                </button>
-              ))}
-            </div>
-            <Button variant="ghost" className="ml-auto" onClick={() => setColorsOpen(true)}>
-              <span aria-hidden className="inline-flex -space-x-1">
-                {LABELED_STATUSES.map((s) => (
-                  <span key={s} className={`h-3 w-3 rounded-full ring-2 ring-[var(--surface)] ${SWATCH_CLASS[labelColors[s]]}`} />
-                ))}
-              </span>
-              {t("recurring.labelColors")}
-            </Button>
-          </div>
-
-          {shown.length === 0 ? (
-            <EmptyState
-              action={
-                <Button
-                  onClick={() => statusFilter.setValue("all")}
-                >
-                  {t("recurring.showAll")}
-                </Button>
-              }
-            >
-              {t("recurring.noneMatch")}
-            </EmptyState>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4">
-              {shown.map((tpl) => (
-                <TemplateCard
-                  key={tpl.id}
-                  tpl={tpl}
-                  progress={progressById.get(tpl.id)}
-                  amount={money(tpl)}
-                  accountName={accountById.get(tpl.accountId)?.name}
-                  colors={labelColors}
-                  earlier={mergeSameAmount((seriesOf.get(tpl.id)?.earlier ?? []).map(period))}
-                  later={(seriesOf.get(tpl.id)?.later ?? []).map(period)}
-                  onEdit={() => setEditing(tpl)}
-                  onRaise={(() => {
-                    // the next raise follows the last one, even one that hasn't started yet
-                    const latest = seriesOf.get(tpl.id)?.latest ?? tpl;
-                    return kind === "income" && progressById.get(latest.id)?.status !== "completed" ? () => setRaising(latest) : undefined;
-                  })()}
-                />
-              ))}
-            </div>
-          )}
-        </>
+        <PageCanvas
+          canvas={canvas}
+          sections={[
+            { id: "filters", label: t("pageLayout.filters"), w: 12, node: filters },
+            { id: "list", label: t("pageLayout.recurringList"), w: 12, node: items },
+          ]}
+        >
+          {filters}
+          {items}
+        </PageCanvas>
       )}
 
       <Modal open={colorsOpen} onClose={() => setColorsOpen(false)} title={t("recurring.labelColors")}>
