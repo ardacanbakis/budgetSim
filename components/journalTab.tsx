@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TodoCheck } from "@/components/todoCard";
 import { Button, Card, EmptyState, Field, Input, Skeleton } from "@/components/ui";
 import { useRepo } from "@/lib/data/provider";
-import { KEYS, useAppMutation, useJournal } from "@/lib/data/queries";
-import { JournalEntry } from "@/lib/data/types";
+import { KEYS, useAppMutation, useJournal, useTodos } from "@/lib/data/queries";
+import { JournalEntry, Todo } from "@/lib/data/types";
 import { todayISO } from "@/lib/domain/recurrence";
 import { useI18n } from "@/lib/i18n";
 import { groupEntries, JournalDraft, loadDraft, searchEntries, storeDraft } from "@/lib/ui/journal";
+import { todosOfDay } from "@/lib/ui/todos";
 import { useFormatDate } from "@/lib/useFormatDate";
 
 /** Past this, an entry opens folded, with "Show more". */
@@ -18,12 +20,14 @@ const LONG_LINES = 8;
  * The journal: dated notes, newest first under their month, pinned ones on
  * top (migration 0028). One entry is written at a time, in the page rather
  * than a dialog, so a stray click can't close it over unsaved text; the
- * draft also survives a reload (lib/ui/journal.ts).
+ * draft also survives a reload (lib/ui/journal.ts). Each day's to-dos show
+ * under its entry, to tick off there too.
  */
 export function JournalTab() {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const journal = useJournal();
+  const todos = useTodos();
   const [query, setQuery] = useState("");
   // mounts only once the session is ready, so never while prerendering
   const [draft, setDraftState] = useState<JournalDraft | null>(() => loadDraft(repo.mode));
@@ -38,11 +42,15 @@ export function JournalTab() {
   // the entry being edited is in the editor, not in the list as well
   const shown = searchEntries(entries, query, locale).filter((e) => e.id !== draft?.id);
   const groups = groupEntries(shown);
+  // a day with several entries shows its to-dos once, under the first of them
+  const firstOfDay = new Map<string, string>();
+  for (const e of groups.flatMap((g) => g.entries)) if (!firstOfDay.has(e.entryDate)) firstOfDay.set(e.entryDate, e.id);
   const monthName = (key: string) =>
     new Date(`${key}-01T00:00:00`).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-US", { month: "long", year: "numeric" });
 
   return (
-    <div className="max-w-3xl space-y-4" data-journal>
+    <div className="min-w-0 space-y-4" data-journal>
+      <h2 className="sr-only">{t("journal.title")}</h2>
       <div className="flex items-center gap-2">
         <Input
           type="search"
@@ -79,6 +87,7 @@ export function JournalTab() {
               <JournalItem
                 key={entry.id}
                 entry={entry}
+                todos={firstOfDay.get(entry.entryDate) === entry.id ? todosOfDay(todos.data ?? [], entry.entryDate) : []}
                 locked={draft != null}
                 onEdit={() => setDraft({ id: entry.id, entryDate: entry.entryDate, title: entry.title, body: entry.body })}
               />
@@ -189,7 +198,18 @@ function JournalEditor({
   );
 }
 
-function JournalItem({ entry, locked, onEdit }: { entry: JournalEntry; locked: boolean; onEdit: () => void }) {
+function JournalItem({
+  entry,
+  todos,
+  locked,
+  onEdit,
+}: {
+  entry: JournalEntry;
+  /** what was due, or got done, that day */
+  todos: Todo[];
+  locked: boolean;
+  onEdit: () => void;
+}) {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const formatDate = useFormatDate();
@@ -253,6 +273,18 @@ function JournalItem({ entry, locked, onEdit }: { entry: JournalEntry; locked: b
           >
             {open ? t("journal.less") : t("journal.more")}
           </button>
+        ) : null}
+        {todos.length > 0 ? (
+          <div className="border-t border-[var(--edge-soft)] pt-2">
+            <h4 className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{t("todos.ofDay")}</h4>
+            <ul aria-label={`${t("todos.ofDay")}: ${when}`}>
+              {todos.map((todo) => (
+                <li key={todo.id} className="flex">
+                  <TodoCheck todo={todo} />
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </article>
     </Card>

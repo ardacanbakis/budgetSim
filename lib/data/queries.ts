@@ -26,6 +26,7 @@ export const KEYS = {
   cardEstimates: ["card-estimates"] as const,
   timers: ["timers"] as const,
   journal: ["journal"] as const,
+  todos: ["todos"] as const,
   rateAlerts: ["rate-alerts"] as const,
   pinnedConversions: ["pinned-conversions"] as const,
 };
@@ -52,6 +53,12 @@ export function useTimers() {
 export function useJournal() {
   const repo = useRepo();
   return useQuery({ queryKey: KEYS.journal, queryFn: () => repo.listJournal() });
+}
+
+/** The to-do list beside the journal (lib/ui/todos.ts orders it). */
+export function useTodos() {
+  const repo = useRepo();
+  return useQuery({ queryKey: KEYS.todos, queryFn: () => repo.listTodos() });
 }
 
 /** What you expect each card's statements to be (lib/domain/cards.ts reads them through the book). */

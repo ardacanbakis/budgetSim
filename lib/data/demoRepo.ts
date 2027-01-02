@@ -38,6 +38,7 @@ import {
   Category,
   DateTimer,
   JournalEntry,
+  Todo,
   PinnedConversion,
   RateAlert,
   Goal,
@@ -720,6 +721,29 @@ export class DemoRepo implements Repo {
     this.save();
   }
 
+  async listTodos(): Promise<Todo[]> {
+    return copy(this.store.todos ?? []);
+  }
+
+  async createTodo(input: Pick<Todo, "text" | "dueDate">): Promise<Todo> {
+    const todo: Todo = { id: uuid(), ...input, doneAt: null, createdAt: new Date().toISOString() };
+    this.store.todos = [...(this.store.todos ?? []), todo];
+    this.save();
+    return copy(todo);
+  }
+
+  async updateTodo(id: string, patch: Partial<Omit<Todo, "id" | "createdAt">>): Promise<void> {
+    const todo = (this.store.todos ?? []).find((t) => t.id === id);
+    if (!todo) throw new Error("This to-do no longer exists.");
+    Object.assign(todo, patch);
+    this.save();
+  }
+
+  async deleteTodos(ids: string[]): Promise<void> {
+    this.store.todos = (this.store.todos ?? []).filter((t) => !ids.includes(t.id));
+    this.save();
+  }
+
   async listRateAlerts(): Promise<RateAlert[]> {
     return copy(this.store.rateAlerts ?? []);
   }
@@ -1081,6 +1105,7 @@ export class DemoRepo implements Repo {
       rateAlerts: this.store.rateAlerts ?? [],
       pinnedConversions: this.store.pinnedConversions ?? [],
       journal: this.store.journal ?? [],
+      todos: this.store.todos ?? [],
     };
   }
 
@@ -1104,8 +1129,9 @@ export class DemoRepo implements Repo {
       timers: backup.timers ?? [],
       rateAlerts: backup.rateAlerts ?? [],
       pinnedConversions: backup.pinnedConversions ?? [],
-      // a backup from before the journal says nothing about it, so it stays
+      // a backup from before the journal or the to-do list says nothing about it, so it stays
       journal: backup.journal ?? this.store.journal ?? [],
+      todos: backup.todos ?? this.store.todos ?? [],
     };
     this.save();
   }
