@@ -245,3 +245,22 @@ test("every page can be edited, and its sections don't overlap or overflow", asy
   }
   expect(errors).toEqual([]);
 });
+
+test("the neon $ is the app's icon: in the tab, on an Apple home screen, installed, and beside the name", async ({ page, request }) => {
+  await enterDemo(page);
+  const apple = page.locator('link[rel="apple-touch-icon"]');
+  await expect(apple).toHaveAttribute("sizes", "180x180");
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  const urls = [
+    await apple.getAttribute("href"),
+    await page.locator('link[rel="icon"]').first().getAttribute("href"),
+    ...manifest.icons.map((i: { src: string }) => i.src),
+  ];
+  for (const url of urls) {
+    const response = await request.get(url!);
+    expect(response.status(), url!).toBe(200);
+    expect(response.headers()["content-type"], url!).toMatch(/^image\//);
+  }
+  const mark = page.locator("aside").getByRole("link", { name: "BudgetSim" }).locator("img");
+  expect(await mark.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+});

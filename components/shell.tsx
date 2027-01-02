@@ -9,6 +9,7 @@ import { RateTicker } from "@/components/rateTicker";
 import { AttentionNotice } from "@/components/attention";
 import { RateAlertBanner, RateAlertWatcher } from "@/components/rateAlertWatcher";
 import { CommandPalette } from "@/components/commandPalette";
+import { Logo } from "@/components/logo";
 import { navTitleKey, visibleNav } from "@/components/shell.nav";
 import { Select, Spinner } from "@/components/ui";
 import { TransactionModal } from "@/components/transactionModal";
@@ -356,12 +357,13 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
           </button>
           <Link
             href={home}
-            className={`mb-6 text-lg font-bold tracking-tight text-teal-700 dark:text-teal-400 ${
-              railed ? "text-center" : "px-2"
+            className={`mb-6 flex items-center gap-2 text-lg font-bold tracking-tight text-teal-700 dark:text-teal-400 ${
+              railed ? "justify-center" : "px-2"
             }`}
             title="BudgetSim"
           >
-            {railed ? "B" : "BudgetSim"}
+            <Logo size={28} name={railed ? "BudgetSim" : ""} />
+            {railed ? null : "BudgetSim"}
           </Link>
           {/* on a short screen the pages scroll, so Settings and Log out always stay in view */}
           <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
@@ -457,7 +459,10 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
                 )}
               </h1>
             ) : (
-              <Link href={home} className="text-base font-semibold md:hidden">BudgetSim</Link>
+              <Link href={home} className="flex items-center gap-2 text-base font-semibold md:hidden">
+                <Logo size={26} />
+                BudgetSim
+              </Link>
             )}
             <div className="flex flex-1 items-center justify-end gap-3">
               {/* what's waiting on you, off the dashboard (where the card itself is) */}

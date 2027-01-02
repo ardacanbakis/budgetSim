@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Logo } from "@/components/logo";
 import { Button, Card, Field, Input } from "@/components/ui";
 import { useApp } from "@/lib/data/provider";
 import { useI18n } from "@/lib/i18n";
@@ -50,7 +51,8 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4">
         <div className="text-center">
-          <button onClick={() => router.push("/welcome")} className="text-2xl font-bold tracking-tight text-teal-700 dark:text-teal-400">
+          <button onClick={() => router.push("/welcome")} className="inline-flex flex-col items-center gap-3 text-2xl font-bold tracking-tight text-teal-700 dark:text-teal-400">
+            <Logo size={72} />
             {t("auth.title")}
           </button>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t("auth.subtitle")}</p>
