@@ -28,7 +28,7 @@ export const en = {
   pages5: "**VICTVS**: your sessions, what's unpaid, and the payouts to expect.",
   pages6: "**Reports**: looking back. **Monthly**, **Spending**, **Net worth** and **Assets**.",
   pages7: "**Plan**: looking ahead. **Next 12 months**, **Forecast**, **Evim sistemi** and **Loan simulator**.",
-  pages8: "**Gadgets**: timers, a currency converter, rate alerts and an inflation calculator, plus a **Journal** for notes and a diary.",
+  pages8: "**Gadgets**: timers, a currency converter, rate alerts and an inflation calculator, plus **Journal & to-dos** for a diary, notes and a to-do list.",
   pages9: "**Quick jump**: press Ctrl K (⌘K on a Mac) and type a few letters of any page or account.",
 
   moneyTitle: "Recording money",
@@ -86,7 +86,7 @@ export const tr: typeof en = {
   pages5: "**VICTVS**: seansların, ödenmeyenler ve beklenen ödemeler.",
   pages6: "**Raporlar**: geriye bakış. **Aylık**, **Harcama**, **Varlık** ve **Varlıklar**.",
   pages7: "**Plan**: ileriye bakış. **Önümüzdeki 12 ay**, **Tahmin**, **Evim sistemi** ve **Kredi simülatörü**.",
-  pages8: "**Araçlar**: sayaçlar, döviz çevirici, kur alarmları ve enflasyon hesaplayıcı; bir de notların için **Günlük**.",
+  pages8: "**Araçlar**: sayaçlar, döviz çevirici, kur alarmları ve enflasyon hesaplayıcı; bir de günlüğün, notların ve listen için **Günlük ve yapılacaklar**.",
   pages9: "**Hızlı geçiş**: Ctrl K'ye (Mac'te ⌘K) bas ve herhangi bir sayfanın ya da hesabın birkaç harfini yaz.",
 
   moneyTitle: "Para hareketlerini kaydetmek",

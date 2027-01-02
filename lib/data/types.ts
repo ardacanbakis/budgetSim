@@ -321,6 +321,17 @@ export interface DateTimer {
   createdAt: string;
 }
 
+/** Something to do, on the list beside the journal (migration 0029). */
+export interface Todo {
+  id: string;
+  text: string;
+  /** yyyy-mm-dd, or null when it has no day */
+  dueDate: string | null;
+  /** when it was ticked off; null while it's still to do */
+  doneAt: string | null;
+  createdAt: string;
+}
+
 /** A note in the journal, a tab of the Gadgets page (migration 0028). */
 export interface JournalEntry {
   id: string;

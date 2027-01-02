@@ -12,6 +12,7 @@ import {
   Category,
   DateTimer,
   JournalEntry,
+  Todo,
   PinnedConversion,
   RateAlert,
   Frequency,
@@ -343,6 +344,13 @@ export interface Repo {
   updateJournalEntry(id: string, patch: Partial<NewJournalEntry>): Promise<void>;
   deleteJournalEntry(id: string): Promise<void>;
 
+  /** the to-do list beside the journal (migration 0029; empty without it) */
+  listTodos(): Promise<Todo[]>;
+  createTodo(input: Pick<Todo, "text" | "dueDate">): Promise<Todo>;
+  /** also how one is ticked off (doneAt) and put back (null) */
+  updateTodo(id: string, patch: Partial<Omit<Todo, "id" | "createdAt">>): Promise<void>;
+  deleteTodos(ids: string[]): Promise<void>;
+
   /** rate alerts and pinned conversions (migration 0025; none without it) */
   listRateAlerts(): Promise<RateAlert[]>;
   createRateAlert(input: NewRateAlert): Promise<RateAlert>;
@@ -384,7 +392,7 @@ export interface Repo {
   exportAll(): Promise<BackupFile>;
   /**
    * replaces ALL data with the backup's contents, except that a backup made
-   * before the journal existed leaves the journal as it is
+   * before the journal or the to-do list existed leaves that one as it is
    */
   importAll(backup: BackupFile): Promise<void>;
 }
@@ -415,6 +423,8 @@ export interface BackupFile {
   pinnedConversions?: PinnedConversion[];
   /** the journal; absent in backups made before it */
   journal?: JournalEntry[];
+  /** the to-do list; absent in backups made before it */
+  todos?: Todo[];
 }
 
 export function isBackupFile(data: unknown): data is BackupFile {

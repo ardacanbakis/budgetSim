@@ -90,7 +90,7 @@ export function CommandPalette({
     // a tab of Gadgets
     pages.push({
       id: "nav:/gadgets?tab=journal",
-      label: t("journal.title"),
+      label: t("todos.tab"),
       hint: t("palette.page"),
       run: go("/gadgets?tab=journal"),
     });

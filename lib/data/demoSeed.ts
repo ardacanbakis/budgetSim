@@ -11,6 +11,7 @@ import {
   Category,
   DateTimer,
   JournalEntry,
+  Todo,
   PinnedConversion,
   RateAlert,
   Goal,
@@ -52,6 +53,8 @@ export interface DemoStore {
   pinnedConversions?: PinnedConversion[];
   /** the journal (absent in older sandboxes) */
   journal?: JournalEntry[];
+  /** the to-do list (absent in older sandboxes) */
+  todos?: Todo[];
 }
 
 const uuid = () =>
@@ -310,6 +313,11 @@ export function buildDemoSeed(): DemoStore {
     },
   ];
 
+  const todos: Todo[] = [
+    { id: uuid(), text: "Renew the car insurance", dueDate: addMonthsClamped(today, 1), doneAt: null, createdAt: nowIso },
+    { id: uuid(), text: "Ask the bank about the card fee", dueDate: null, doneAt: null, createdAt: nowIso },
+    { id: uuid(), text: "Cancel the old subscription", dueDate: null, doneAt: nowIso, createdAt: nowIso },
+  ];
   const journal: JournalEntry[] = [
     {
       id: uuid(),
@@ -349,6 +357,7 @@ export function buildDemoSeed(): DemoStore {
     snapshots,
     timers,
     journal,
+    todos,
     // one alert still waiting, one pinned conversion, so the Gadgets page shows both
     rateAlerts: [
       {
