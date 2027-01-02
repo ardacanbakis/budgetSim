@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 /**
@@ -15,7 +16,7 @@ import { pinRates } from "./support/rates";
 test.beforeEach(async ({ page }) => {
   await pinRates(page);
   // no public series: the snapshots are the whole of the past, as they are for gold
-  await page.route("**/api/rate-history**", (route) => route.fulfill({ json: { series: {}, fetchedAt: new Date().toISOString() } }));
+  await page.route("**/api/rate-history**", (route) => route.fulfill({ json: { series: {}, fetchedAt: testNow().toISOString() } }));
 });
 
 async function openAssets(page: Page) {

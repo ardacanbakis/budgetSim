@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -42,7 +43,7 @@ async function enterDemo(page: Page) {
 function iso(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-const now = new Date();
+const now = testNow();
 const first = iso(new Date(now.getFullYear(), now.getMonth(), 1));
 
 /** WBL, $2,090 a month into Wise USD, converted into Ziraat TRY from the 1st of this month; one payday on the 1st. */

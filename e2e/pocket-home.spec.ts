@@ -216,7 +216,7 @@ test.describe("Pocket home", () => {
 
   test("accounts, budgets and recent activity follow, and the rates footer opens the quotes", async ({ page }) => {
     await enterPocket(page);
-    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
+    await expect.poll(() => headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
 
     // cards come last among the tiles, as what they're owed; then "All accounts"
     const strip = page.locator("section").filter({ has: page.getByRole("heading", { name: "Accounts" }) });
@@ -261,7 +261,7 @@ test.describe("Pocket home", () => {
     await page.evaluate(() => localStorage.removeItem("renovator-pocket-home"));
     await page.reload();
     await expect(page.locator("[data-coming-up]")).toBeVisible({ timeout: 15_000 });
-    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
+    await expect.poll(() => headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
     expect((await store(page)).settings.dashboardLayout).toBeNull();
   });
 
@@ -300,7 +300,7 @@ test.describe("Pocket home", () => {
     await page.getByRole("button", { name: "Customise Home" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Reset sections" }).click();
     await page.keyboard.press("Escape");
-    expect(await headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
+    await expect.poll(() => headings(page)).toEqual(["Needs attention", "Coming up", "Accounts", "Budgets", "Recent activity"]);
   });
 
   test("the sheet's account choices are the dashboards' synced ones, and touch nothing else", async ({ page }) => {

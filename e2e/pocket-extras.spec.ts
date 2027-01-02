@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -211,7 +212,7 @@ test.describe("Pocket: swiping a row", () => {
   const overdueRows = (rows: Array<[string, number]>) => (s: Store) => {
     const model = s.transactions.find((t) => t.description === "Weekly market")!;
     for (const [description, daysAgo] of rows) {
-      const d = new Date();
+      const d = testNow();
       d.setDate(d.getDate() - daysAgo);
       const dueDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       s.transactions.push({ ...model, id: crypto.randomUUID(), description, dueDate, status: "planned", completedAt: null } as Store["transactions"][number]);
