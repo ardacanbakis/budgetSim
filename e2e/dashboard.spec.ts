@@ -1,5 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { testNow } from "./support/clock";
+import { drop } from "./support/drag";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -608,7 +609,7 @@ test.describe("Edit layout tiles", () => {
     await page.mouse.move(src.x + 70, src.y + 10, { steps: 3 });
     await page.mouse.move(dst.x + dst.width / 2, dst.y + dst.height / 2, { steps: 15 });
     await expect(card(page, second)).toHaveAttribute("data-drop-target", "");
-    await page.mouse.up();
+    await drop(page);
     await expect.poll(async () => (await order()).slice(0, 3)).toEqual([last, from, second]);
 
     // Done brings the cards back

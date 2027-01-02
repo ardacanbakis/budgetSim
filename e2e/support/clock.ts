@@ -20,9 +20,25 @@ export function testNow(): Date {
 
 const pinned = new WeakSet<Page>();
 
-/** The page's clock starts at TODAY and keeps ticking, so timers and animations run as usual. */
+/**
+ * The page's date starts at TODAY and keeps running, across reloads too.
+ * Only the date moves: page.clock.install() would also replace the timers
+ * and animation frames, which breaks gestures and changes what loads first.
+ */
 export async function pinClock(page: Page): Promise<void> {
   if (pinned.has(page)) return;
   pinned.add(page);
-  await page.clock.install({ time: TODAY });
+  await page.addInitScript((offset) => {
+    const RealDate = Date;
+    class PinnedDate extends RealDate {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(RealDate.now() + offset);
+        else super(...(args as [number]));
+      }
+      static now() {
+        return RealDate.now() + offset;
+      }
+    }
+    globalThis.Date = PinnedDate as DateConstructor;
+  }, TODAY.getTime() - Date.now());
 }
