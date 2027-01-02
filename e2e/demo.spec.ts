@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 import { stepHeight } from "../lib/ui/plannerCards";
 
@@ -145,7 +146,7 @@ test("recurring: a template started in the past backfills its earlier items", as
   await page.getByLabel(/amount|tutar/i).first().fill("2000");
 
   // start four months ago — the already-past months must materialize too
-  const now = new Date();
+  const now = testNow();
   const past = new Date(now.getFullYear(), now.getMonth() - 4, 5);
   const iso = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, "0")}-05`;
   await page.locator('input[data-date-input]').first().fill(iso);
@@ -169,7 +170,7 @@ test("recurring: finished items are labelled, filterable, and the label colour i
   await page.goto("/transactions?tab=income");
 
   const monthsAgo = (n: number) => {
-    const d = new Date(new Date().getFullYear(), new Date().getMonth() - n, 5);
+    const d = new Date(testNow().getFullYear(), testNow().getMonth() - n, 5);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-05`;
   };
   async function addTemplate(name: string, start: string, end: string, auto: boolean, backfill?: RegExp) {
@@ -223,7 +224,7 @@ test("recurring: editing an item redoes its upcoming items, one a month", async 
   await expect(page.getByRole("radio")).toHaveCount(0);
 
   const month = (n: number) => {
-    const d = new Date(new Date().getFullYear(), new Date().getMonth() + n, 1);
+    const d = new Date(testNow().getFullYear(), testNow().getMonth() + n, 1);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   };
   // new amount, moved to the 20th, ending five months on
@@ -247,7 +248,7 @@ test("recurring: editing an item redoes its upcoming items, one a month", async 
   // An edit redoes what's still to come and leaves the past alone: after the
   // 10th, this month's old-schedule rent is already behind us (and, created
   // before the demo's template, waits to be confirmed), so it stays as it was.
-  const now = new Date();
+  const now = testNow();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const upcoming = rows.filter((r) => r.status === "planned" && r.dueDate >= today);
   expect(upcoming.length).toBeGreaterThan(0);
@@ -352,7 +353,7 @@ test("cards: a recorded statement counts against the limit until it's paid, and 
   await page.getByRole("button", { name: /^save$|kaydet/i }).click();
 
   // this month's statement, recorded for a date still to come
-  const due = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 16);
+  const due = new Date(testNow().getFullYear(), testNow().getMonth() + 1, 16);
   const dueIso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-16`;
   await page.goto("/cards");
   const card = page.getByRole("heading", { name: /^CC EnPara/ });
@@ -544,7 +545,7 @@ test("cards: a big purchase's installments stay off Transactions and are paid wi
   await page.setViewportSize({ width: 1280, height: 900 });
   await enterDemo(page);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const now = new Date();
+  const now = testNow();
 
   // three installments on the Bonus Card, the first on the 28th of this month
   await page.goto("/cards");
@@ -739,10 +740,10 @@ test("part1: what's ahead folded above now, history collapsed, legacy shown apar
   await page.goto("/transactions");
   await page.waitForTimeout(500);
   const heads = await page.getByText(/^[\u25b8\u25be] 20\d\d$/).allTextContents();
-  const year = String(new Date().getFullYear());
+  const year = String(testNow().getFullYear());
   expect(heads.find((h) => h.endsWith(year))).toMatch(/\u25be/); // current year expanded
   expect(heads.filter((h) => !h.endsWith(year)).every((h) => h.startsWith("\u25b8"))).toBe(true);
-  const thisMonth = new Date().toLocaleDateString("en-US", { month: "long" });
+  const thisMonth = testNow().toLocaleDateString("en-US", { month: "long" });
   await expect(page.getByText(thisMonth).first()).toBeVisible();
 
   // an imported record is summarised separately from the real net
@@ -774,8 +775,8 @@ test("part1: victvs payouts group by year and month", async ({ page }) => {
 
   // it lands under a year → month heading rather than a flat row
   const payouts = page.getByText("Payouts", { exact: true }).locator("../..");
-  const thisMonth = new Date().toLocaleDateString("en-US", { month: "long" });
-  await expect(payouts).toContainText(String(new Date().getFullYear()));
+  const thisMonth = testNow().toLocaleDateString("en-US", { month: "long" });
+  await expect(payouts).toContainText(String(testNow().getFullYear()));
   await expect(payouts).toContainText(thisMonth);
 });
 
@@ -1010,7 +1011,7 @@ test("part2: history folding can be turned off in settings", async ({ page }) =>
   await page.waitForTimeout(500);
   // with folding off, every year up to this one opens expanded; only years ahead stay folded
   const folded = await page.getByText(/^▸ \d{4}$/).allTextContents();
-  const year = new Date().getFullYear();
+  const year = testNow().getFullYear();
   expect(folded.every((h) => Number(h.slice(2)) > year)).toBe(true);
   expect(await page.getByText(`▾ ${year}`).count()).toBe(1);
 });
@@ -1522,7 +1523,7 @@ test("cards: a scheduled payment doesn't leave the account until its date", asyn
   const modal = page.locator(".fixed.inset-0").filter({ hasText: /Record payment —/ });
   await modal.locator('input[type="number"]').fill("500");
   // schedule it for next year
-  const future = new Date();
+  const future = testNow();
   future.setFullYear(future.getFullYear() + 1);
   await modal.locator('input[data-date-input]').fill(future.toISOString().slice(0, 10));
   await modal.getByRole("button", { name: /^Record payment$/ }).click();
@@ -2214,7 +2215,7 @@ test("dates: a date field takes typed days and month names, and still has a cale
   const form = page.locator("form").last();
   await form.getByLabel(/^amount|^tutar/i).fill("120");
   const date = form.getByLabel(/due date|vade tarihi/i);
-  const year = new Date().getFullYear();
+  const year = testNow().getFullYear();
   const shown = (y: number, m: number, d: number) =>
     new Date(y, m, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -2230,7 +2231,7 @@ test("dates: a date field takes typed days and month names, and still has a cale
   await expect(date).toHaveValue("3 Jan 2020");
   await date.fill("yesterday");
   await form.getByLabel(/^amount|^tutar/i).click();
-  const y = new Date();
+  const y = testNow();
   y.setDate(y.getDate() - 1);
   await expect(date).toHaveValue(shown(y.getFullYear(), y.getMonth(), y.getDate()));
 
@@ -2328,7 +2329,7 @@ test("recurring: deleting asks what happens to its planned items, three clear an
 test("cards: a draft statement becomes a card payment, and the plan stops paying twice", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await enterDemo(page);
-  const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 15);
+  const next = new Date(testNow().getFullYear(), testNow().getMonth() + 1, 15);
   const due = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-15`;
   await page.evaluate(
     ({ due }) => {
@@ -2383,7 +2384,7 @@ test("cards: a draft statement becomes a card payment, and the plan stops paying
 test("cards: a new purchase warns about the same installment already on the card", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await enterDemo(page);
-  const now = new Date();
+  const now = testNow();
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 15);
   // the same taksit entered before by hand: ₺3,000 on the card next month
@@ -2442,9 +2443,9 @@ test("cards: a new purchase warns about the same installment already on the card
 test("data check: finds what makes the numbers wrong, fixes one, dismisses another", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await enterDemo(page);
-  const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 15);
+  const nextMonth = new Date(testNow().getFullYear(), testNow().getMonth() + 1, 15);
   const ahead = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}-15`;
-  const now = new Date();
+  const now = testNow();
   const thisMonth1st = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
   await page.evaluate(
     ({ ahead, thisMonth1st }) => {
@@ -2704,7 +2705,7 @@ test("portfolio: dollars converted via a middleman land in lira at their rate, w
 test("months: what's ahead comes first, folded; this month and what's behind it open below", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await enterDemo(page);
-  const now = new Date();
+  const now = testNow();
   const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   const thisMonth = ym(now);
   const nextMonth = ym(new Date(now.getFullYear(), now.getMonth() + 1, 1));

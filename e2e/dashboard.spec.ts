@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -534,7 +535,7 @@ test.describe("Optional cards", () => {
 
 test.describe("Month card", () => {
   const monthKey = (offset: number) => {
-    const d = new Date();
+    const d = testNow();
     const m = new Date(d.getFullYear(), d.getMonth() + offset, 1);
     return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`;
   };

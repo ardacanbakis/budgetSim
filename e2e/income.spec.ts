@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -62,7 +63,7 @@ test("a raise: the old amount ends the day before, the new one starts, and the c
 
 test("WBL 2024, 2025 and 2026: offered as one income, combined into one card with its history", async ({ page }) => {
   await enterDemo(page);
-  const y = new Date().getFullYear();
+  const y = testNow().getFullYear();
   await page.evaluate(
     ({ key, y }) => {
       const s = JSON.parse(localStorage.getItem(key)!);

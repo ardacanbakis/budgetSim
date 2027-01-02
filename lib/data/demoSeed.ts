@@ -128,14 +128,19 @@ export function buildDemoSeed(): DemoStore {
     createdAt: nowIso,
   };
 
+  // what's already done this month; on the 1st and 2nd, nothing done can be dated later than today
+  const earlierThisMonth = (day: string) => {
+    const date = `${today.slice(0, 7)}-${day}`;
+    return date < today ? date : today;
+  };
   const transactions: Transaction[] = [
     { ...baseTx, id: uuid(), accountId: usdAcc.id, direction: "income", categoryId: cat("Freelance"), amount: 1800, status: "completed", dueDate: `${lastMonth.slice(0, 7)}-25`, completedAt: nowIso, description: "Contract work — invoice #14" },
-    { ...baseTx, id: uuid(), accountId: tryAcc.id, direction: "expense", categoryId: cat("Groceries"), amount: 4350.75, status: "completed", dueDate: `${today.slice(0, 7)}-02`, completedAt: nowIso, description: "Weekly market" },
-    { ...baseTx, id: uuid(), accountId: tryAcc.id, direction: "expense", categoryId: cat("Utilities & bills"), amount: 1620.4, status: "completed", dueDate: `${today.slice(0, 7)}-01`, completedAt: nowIso, description: "Electricity + internet" },
+    { ...baseTx, id: uuid(), accountId: tryAcc.id, direction: "expense", categoryId: cat("Groceries"), amount: 4350.75, status: "completed", dueDate: earlierThisMonth("02"), completedAt: nowIso, description: "Weekly market" },
+    { ...baseTx, id: uuid(), accountId: tryAcc.id, direction: "expense", categoryId: cat("Utilities & bills"), amount: 1620.4, status: "completed", dueDate: earlierThisMonth("01"), completedAt: nowIso, description: "Electricity + internet" },
     // A cross-currency transfer: $500 → TRY at an effective rate slightly under market
     (() => {
       const g = uuid();
-      return { ...baseTx, id: uuid(), accountId: usdAcc.id, direction: "expense" as const, categoryId: null, amount: 500, status: "completed" as const, dueDate: `${today.slice(0, 7)}-03`, completedAt: nowIso, description: "To Ziraat TRY", transferGroupId: g, transferMarketRate: 1 / FALLBACK_USD_PER.TRY! };
+      return { ...baseTx, id: uuid(), accountId: usdAcc.id, direction: "expense" as const, categoryId: null, amount: 500, status: "completed" as const, dueDate: earlierThisMonth("03"), completedAt: nowIso, description: "To Ziraat TRY", transferGroupId: g, transferMarketRate: 1 / FALLBACK_USD_PER.TRY! };
     })(),
     // planned upcoming items
     { ...baseTx, id: uuid(), accountId: tryAcc.id, direction: "expense", categoryId: cat("Health"), amount: 2800, status: "planned", dueDate: addMonthsClamped(today, 0) < today ? today : `${today.slice(0, 7)}-28`, completedAt: null, description: "Dentist follow-up", fxSnapshot: null },

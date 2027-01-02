@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -35,7 +36,7 @@ async function enterDemo(page: Page, opts: { pocket?: boolean } = {}) {
 
 /** yyyy-MM, `n` months from this one */
 function monthFromNow(n: number): string {
-  const d = new Date();
+  const d = testNow();
   d.setDate(1);
   d.setMonth(d.getMonth() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;

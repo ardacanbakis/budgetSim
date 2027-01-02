@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -41,7 +42,7 @@ test("the VICTVS page forecasts the months ahead", async ({ page }) => {
   const forecast = page.locator("[data-victvs-forecast]");
   await expect(forecast).toBeVisible({ timeout: 15_000 });
   await expect(forecast.locator("[data-forecast-month]")).toHaveCount(6);
-  const thisMonth = new Date().toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  const thisMonth = testNow().toLocaleDateString("en-GB", { month: "short", year: "numeric" });
   await expect(forecast.locator("[data-forecast-month]").first()).toContainText(thisMonth);
   // less than a year of history: the recent months stand in
   await expect(forecast).toContainText("Less than a year of history");

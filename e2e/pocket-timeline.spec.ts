@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -26,7 +27,7 @@ interface Store {
 
 /** yyyy-mm-dd, local, `days` from today */
 function isoFromToday(days: number): string {
-  const d = new Date();
+  const d = testNow();
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
@@ -209,7 +210,7 @@ test.describe("Pocket timeline", () => {
 test.describe("Pocket timeline, expected VICTVS", () => {
   /** This month's heading figure (its net), as text. */
   const monthNet = (page: Page) => {
-    const label = new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    const label = testNow().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
     return page.locator("main h2", { hasText: label }).locator("xpath=following-sibling::*[@data-amount][1]");
   };
 
