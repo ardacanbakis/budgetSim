@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -40,14 +41,14 @@ interface Store {
 
 /** yyyy-mm-dd, local, `days` from today */
 function isoFromToday(days: number): string {
-  const d = new Date();
+  const d = testNow();
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** yyyy-mm-10, `months` before this month */
 function monthsAgo(months: number): string {
-  const d = new Date();
+  const d = testNow();
   d.setDate(10);
   d.setMonth(d.getMonth() - months);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-10`;
@@ -135,7 +136,7 @@ async function pocketMonthNets(page: Page): Promise<Map<string, number>> {
 /** The Classic month cards' "▾ October 4 … = +$950.62", by "October 2026" (the demo's history is this year's). */
 async function classicMonthNets(page: Page): Promise<Map<string, number>> {
   const nets = new Map<string, number>();
-  const year = new Date().getFullYear();
+  const year = testNow().getFullYear();
   const texts = await page.locator("main button").evaluateAll((els) => els.map((el) => el.textContent ?? ""));
   for (const text of texts) {
     const month = /^[▾▸]\s*(\p{L}+)\s*\d+/u.exec(text)?.[1];
@@ -381,7 +382,7 @@ test.describe("Pocket activity", () => {
     await enterPocket(page);
     // Ziraat carries the rent and the loan: a year of planned rows ahead
     await search(page).fill("ziraat");
-    const thisMonth = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const thisMonth = testNow().toLocaleDateString("en-US", { month: "long", year: "numeric" });
     await expect(monthHeads(page).first()).toHaveText(thisMonth);
     await expect(historyRow(page, "Dentist follow-up")).toBeVisible();
     const later = page.getByRole("button", { name: "Show later months" });

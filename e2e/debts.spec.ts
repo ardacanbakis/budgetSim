@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -72,7 +73,7 @@ test("borrowed from a person: the money lands, a payment counts, and a date plan
   await expect(pane).toContainText("₺5,000.00 of ₺12,500.00 repaid");
 
   // a date: the 7,500 is planned on it
-  const later = new Date();
+  const later = testNow();
   later.setMonth(later.getMonth() + 2, 15);
   await pane.getByRole("button", { name: "Edit" }).click();
   await form.getByRole("radio", { name: "One payment on a date" }).check();
@@ -92,14 +93,14 @@ test("borrowed earlier and already spent: no money row, only the repayment plann
   const form = await newDebt(page);
   await form.getByLabel("Person", { exact: true }).fill("Selin");
   await form.getByLabel("Amount", { exact: true }).fill("4000");
-  const earlier = new Date();
+  const earlier = testNow();
   earlier.setMonth(earlier.getMonth() - 3, 10);
   await form.getByLabel("Borrowed on").fill(typed(iso(earlier)));
   await form.getByLabel("Borrowed on").press("Tab");
   // a past date: the money is already in the balances (or spent), so nothing lands
   await expect(form.getByLabel("Money landed in")).toHaveValue("");
   await expect(form).toContainText("only the repayments move your balance");
-  const later = new Date();
+  const later = testNow();
   later.setMonth(later.getMonth() + 2, 15);
   await form.getByRole("radio", { name: "One payment on a date" }).check();
   await form.getByLabel("Repay on").fill(typed(iso(later)));
@@ -124,7 +125,7 @@ test("from the paperwork: the total gives the payments to the kuruş, the rate i
   await form.getByRole("button", { name: "Bank", exact: true }).click();
   await form.getByLabel("Bank", { exact: true }).fill("Garanti");
   await form.getByLabel("Amount", { exact: true }).fill("25000");
-  const borrowed = new Date();
+  const borrowed = testNow();
   borrowed.setMonth(borrowed.getMonth() - 1, 16);
   await form.getByLabel("Borrowed on").fill(typed(iso(borrowed)));
   await form.getByLabel("Borrowed on").press("Tab");
@@ -237,7 +238,7 @@ test("the payoff suggestion plans the payment on its date, and the way back undo
 
 test("Move to Debts from Data check: the borrowed income becomes the debt's money, not another row", async ({ page }) => {
   await enterDemo(page);
-  const now = new Date();
+  const now = testNow();
   const first = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
   await page.evaluate(
     ({ key, first }) => {
@@ -286,7 +287,7 @@ test("Move to Debts from Data check: the borrowed income becomes the debt's mone
 
 test("Move to Debts from a recurring item: its payments are the debt's, and what's left follows them", async ({ page }) => {
   await enterDemo(page);
-  const start = new Date();
+  const start = testNow();
   start.setMonth(start.getMonth() - 2, 20);
   const end = new Date(start);
   end.setMonth(end.getMonth() + 11);
@@ -387,7 +388,7 @@ test("the payment plan rewritten in Edit: fewer payments, a grace period, other 
   await form.getByRole("button", { name: "Bank", exact: true }).click();
   await form.getByLabel("Bank", { exact: true }).fill("Tansu Garanti");
   await form.getByLabel("Amount", { exact: true }).fill("25000");
-  const borrowed = new Date();
+  const borrowed = testNow();
   borrowed.setMonth(borrowed.getMonth() - 1, 16);
   await form.getByLabel("Borrowed on").fill(typed(iso(borrowed)));
   await form.getByLabel("Borrowed on").press("Tab");

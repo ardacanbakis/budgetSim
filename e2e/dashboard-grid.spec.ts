@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { drop } from "./support/drag";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -131,7 +132,7 @@ test("a card dragged by its bar onto another's place takes it", async ({ page })
   await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 });
   await page.mouse.move(to.x + to.width / 2, to.y + 60, { steps: 12 });
   await expect(target).toHaveAttribute("data-drop-target", "");
-  await page.mouse.up();
+  await drop(page);
   await expect
     .poll(async () => {
       const p = await storedProfile(page, "desktop");
@@ -194,7 +195,7 @@ test("Settings draws the layout and it's worked on there: edges resize, a drag m
   await drag(right, { x: right.x + column * 2, y: right.y });
   await expect(drawn("budgets")).toHaveAttribute("data-size", "6:fit");
   await expect(drawn("budgets").locator("[data-size-text]")).toHaveText("½ · Fit");
-  await page.mouse.up();
+  await drop(page);
   await expect.poll(async () => (await storedProfile(page, "desktop"))?.sizes.budgets).toEqual({ w: 6, h: "fit" });
   // and it's picked: the panel has its width
   const panel = page.locator('[data-inspector="budgets"]');
@@ -203,7 +204,7 @@ test("Settings draws the layout and it's worked on there: edges resize, a drag m
   // the bottom edge, well down: a fixed, tall height
   const bottom = await middle(drawn("budgets").locator('[data-resize="bottom"]'));
   await drag(bottom, { x: bottom.x, y: bottom.y + 260 * scale });
-  await page.mouse.up();
+  await drop(page);
   await expect.poll(async () => (await storedProfile(page, "desktop"))?.sizes.budgets).toEqual({ w: 6, h: "l" });
 
   // a quarter, from the panel
@@ -215,7 +216,7 @@ test("Settings draws the layout and it's worked on there: edges resize, a drag m
   // a card dragged onto another's place takes it
   await drag(await middle(drawn("goals")), await middle(drawn("accounts")));
   await expect(drawn("accounts")).toHaveAttribute("data-drop-target", "");
-  await page.mouse.up();
+  await drop(page);
   await expect
     .poll(async () => {
       const p = await storedProfile(page, "desktop");

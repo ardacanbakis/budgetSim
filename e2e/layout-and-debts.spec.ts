@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -16,7 +17,7 @@ const DEMO_KEY = "renovator-demo-v5";
 
 /** yyyy-mm-dd, `months` from today, on `day` */
 function monthDay(months: number, day: number): string {
-  const d = new Date();
+  const d = testNow();
   const at = new Date(d.getFullYear(), d.getMonth() + months, day);
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }

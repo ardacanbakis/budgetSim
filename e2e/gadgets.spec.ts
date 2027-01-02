@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { testNow } from "./support/clock";
 import { pinRates } from "./support/rates";
 
 // the same rates in every run, offline or in CI (see support/rates.ts)
@@ -257,13 +258,13 @@ test("rate history: a pair over a range, and an amount on a past date against to
   await page.route("**/api/rate-history**", (route) => {
     const url = new URL(route.request().url());
     asked.push(url.search);
-    if (url.searchParams.has("devaluation")) return route.fulfill({ json: { fetchedAt: new Date().toISOString(), points: [] } });
+    if (url.searchParams.has("devaluation")) return route.fulfill({ json: { fetchedAt: testNow().toISOString(), points: [] } });
     if (url.searchParams.get("on")) {
       return route.fulfill({ json: { date: "2025-03-14", usdPer: { USD: 1, TRY: 1 / 36.6, EUR: 1.09 } } });
     }
     return route.fulfill({
       json: {
-        fetchedAt: new Date().toISOString(),
+        fetchedAt: testNow().toISOString(),
         series: {
           TRY: [
             ["2026-08-03", 1 / 40],
@@ -368,7 +369,7 @@ async function pinLiraHistory(page: Page) {
   await page.route("**/api/rate-history?devaluation=1", (route) =>
     route.fulfill({
       json: {
-        fetchedAt: new Date().toISOString(),
+        fetchedAt: testNow().toISOString(),
         points: [
           { yearsAgo: 0, date: "2026-11-04", tryPerUsd: 40 },
           { yearsAgo: 1, date: "2025-11-04", tryPerUsd: 32 },
