@@ -10,6 +10,24 @@
   --breakpoint-3xl: 120rem; /* 1920px */
 }
 
+/*
+ * Room to leave at the bottom of anything as tall as the screen.
+ *
+ * An app added to an iPad's home screen starts under the status bar, but
+ * WebKit still gives it the whole screen's height: the last strip, as tall as
+ * the status bar (24–32px), is below the glass. The page can't read how much
+ * it lost, so an installed app on a touch screen keeps that much clear; where
+ * the height is right it's only a little air under the sidebar.
+ */
+:root {
+  --app-slack: 0px;
+}
+@media (display-mode: standalone) and (any-pointer: coarse) and (min-width: 768px) {
+  :root {
+    --app-slack: 2rem;
+  }
+}
+
 /* Structural surfaces — themed via .dark and data-theme (Slate/Ocean/Forest/Mocha) */
 :root {
   /* native controls (date pickers, selects, scrollbars) follow the theme;

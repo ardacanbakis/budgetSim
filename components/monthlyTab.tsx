@@ -6,6 +6,7 @@ import { Badge, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
 import { Money } from "@/components/pocket/kit";
 import { useTxLookup } from "@/components/pocket/dayList";
 import { Currency, formatAmount } from "@/lib/domain/currencies";
+import { PageCanvas, PageCanvasState } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { REPORT_LEGACY_KEY, useLocalToggle } from "@/lib/prefs";
 import { monthLabel } from "@/lib/ui/pocket/dayGroups";
@@ -49,7 +50,18 @@ const muted = "text-xs text-zinc-500";
  * reports) and expected VICTVS ("Count expected VICTVS", shared with the
  * Timeline) are switches kept on the device.
  */
-export function MonthlyTab({ tabs, heading = true }: { tabs: ReactNode; heading?: boolean }) {
+export function MonthlyTab({
+  tabs,
+  heading = true,
+  canvas,
+  actions,
+}: {
+  tabs: ReactNode;
+  heading?: boolean;
+  canvas: PageCanvasState;
+  /** beside the page's title: Edit layout */
+  actions?: ReactNode;
+}) {
   const { t, locale } = useI18n();
   const lookup = useTxLookup();
   const [countExpected, setCountExpected] = usePocketFlag(TIMELINE_KEYS.expected);
@@ -99,9 +111,137 @@ export function MonthlyTab({ tabs, heading = true }: { tabs: ReactNode; heading?
     if (scroll) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
 
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const table = (
+    <Card>
+      <CardHeader
+        title={t("monthly.tableTitle")}
+        action={
+          <button type="button" className="text-xs text-teal-600 hover:underline" onClick={() => setPast((p) => p + PAST)}>
+            ↑ {t("monthly.showEarlier")}
+          </button>
+        }
+      />
+      <p className={`${muted} px-[var(--ui-card-pad-x)] pt-2`}>{t("monthly.tableHint")}</p>
+      {/* the same months as a chart: a bar opens its month, later months are planned */}
+      <MonthlyChart months={months} display={display} onOpen={(m) => open(m, true)} />
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm tabular-nums" data-monthly-table>
+          <thead>
+            <tr className="border-b border-[var(--edge-soft)] text-right text-xs text-zinc-500">
+              <th scope="col" className="px-2 py-2 sm:px-3 text-left font-medium">
+                {t("monthly.month")}
+              </th>
+              <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
+                {t("monthly.income")}
+              </th>
+              <th scope="col" className="hidden px-2 py-2 sm:px-3 font-medium sm:table-cell">
+                {t("monthly.spending")}
+              </th>
+              <th scope="col" className="hidden px-2 py-2 sm:px-3 font-medium sm:table-cell">
+                {t("monthly.cards")}
+              </th>
+              <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
+                {t("monthly.expense")}
+              </th>
+              <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
+                {t("monthly.net")}
+              </th>
+              <th scope="col" className="hidden px-2 py-2 sm:px-3 font-medium md:table-cell" title={t("monthly.cashEndHint")}>
+                {t("monthly.cashEnd")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {months.map((m) => {
+              const on = m.month === month.month;
+              return (
+                <tr
+                  key={m.month}
+                  data-month={m.month}
+                  data-month-figures={`${m.income.toFixed(2)}|${m.expense.toFixed(2)}`}
+                  aria-selected={on}
+                  onClick={() => open(m.month, true)}
+                  className={`cursor-pointer border-b border-[var(--edge-soft)] text-right last:border-0 hover:bg-[var(--edge-soft)] ${
+                    on ? "bg-teal-50 dark:bg-teal-950/40" : ""
+                  } ${m.when === "future" ? "text-zinc-500 dark:text-zinc-400" : ""}`}
+                >
+                  <th scope="row" className="px-2 py-2 sm:px-3 text-left font-medium">
+                    <button
+                      type="button"
+                      className="text-left hover:underline"
+                      aria-label={t("monthly.open", { month: monthLabel(m.month, locale) })}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        open(m.month, true);
+                      }}
+                    >
+                      <span className="sm:hidden">{shortMonth(m.month, locale)}</span>
+                      <span className="hidden sm:inline">{monthLabel(m.month, locale)}</span>
+                    </button>
+                    {m.when === "current" ? (
+                      <span className="ml-1 text-xs text-teal-600 sm:ml-2" title={t("monthly.thisMonth")}>
+                        <span className="sm:hidden">•</span>
+                        <span className="hidden sm:inline">{t("monthly.thisMonth")}</span>
+                      </span>
+                    ) : null}
+                    {m.when === "future" ? <span className="ml-2 hidden text-xs italic sm:inline">{t("monthly.planned")}</span> : null}
+                  </th>
+                  <td className="px-2 py-2 sm:px-3">
+                    <Amount value={m.income} currency={display} tone="pos" />
+                  </td>
+                  <td className="hidden px-2 py-2 sm:px-3 sm:table-cell">
+                    <Amount value={m.spending} currency={display} />
+                  </td>
+                  <td className="hidden px-2 py-2 sm:px-3 sm:table-cell">
+                    <Amount value={m.cards} currency={display} />
+                  </td>
+                  <td className="px-2 py-2 sm:px-3">
+                    <Amount value={m.expense} currency={display} tone="neg" />
+                  </td>
+                  <td className="px-2 py-2 sm:px-3 font-semibold">
+                    {m.income === 0 && m.expense === 0 ? <Amount value={0} currency={display} /> : <Money amount={m.net} currency={display} tone="auto" />}
+                  </td>
+                  <td className="hidden px-2 py-2 sm:px-3 md:table-cell">
+                    {m.cashEnd == null ? "—" : <Money amount={m.cashEnd} currency={display} tone={m.cashEnd < 0 ? "neg" : undefined} />}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot className="border-t-2 border-[var(--edge)] text-right text-xs">
+            {pastMonths.length > 0 ? (
+              <TotalsRow label={t("monthly.averagePast", { count: pastMonths.length })} totals={pastTotals} currency={display} />
+            ) : null}
+            {aheadMonths.length > 0 ? (
+              <TotalsRow label={t("monthly.totalAhead", { count: aheadMonths.length })} totals={aheadTotals} currency={display} />
+            ) : null}
+          </tfoot>
+        </table>
+      </div>
+    </Card>
+  );
+  const detail = (
+    <div ref={detailRef} className="scroll-mt-4">
+      <MonthDetail
+        month={month}
+        display={display}
+        lookup={lookup}
+        canPrev
+        canNext={month.month < range.to}
+        onStep={(by) => open(stepMonth(month.month, by), false)}
+      />
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-7xl space-y-4" data-monthly>
-      {heading ? <h1 className="text-xl font-bold">{t("reports.title")}</h1> : null}
+      {heading ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{t("reports.title")}</h1>
+          {actions}
+        </div>
+      ) : null}
       {tabs}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -120,124 +260,16 @@ export function MonthlyTab({ tabs, heading = true }: { tabs: ReactNode; heading?
         </label>
       </div>
 
-      <Card>
-        <CardHeader
-          title={t("monthly.tableTitle")}
-          action={
-            <button type="button" className="text-xs text-teal-600 hover:underline" onClick={() => setPast((p) => p + PAST)}>
-              ↑ {t("monthly.showEarlier")}
-            </button>
-          }
-        />
-        <p className={`${muted} px-[var(--ui-card-pad-x)] pt-2`}>{t("monthly.tableHint")}</p>
-        {/* the same months as a chart: a bar opens its month, later months are planned */}
-        <MonthlyChart months={months} display={display} onOpen={(m) => open(m, true)} />
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm tabular-nums" data-monthly-table>
-            <thead>
-              <tr className="border-b border-[var(--edge-soft)] text-right text-xs text-zinc-500">
-                <th scope="col" className="px-2 py-2 sm:px-3 text-left font-medium">
-                  {t("monthly.month")}
-                </th>
-                <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
-                  {t("monthly.income")}
-                </th>
-                <th scope="col" className="hidden px-2 py-2 sm:px-3 font-medium sm:table-cell">
-                  {t("monthly.spending")}
-                </th>
-                <th scope="col" className="hidden px-2 py-2 sm:px-3 font-medium sm:table-cell">
-                  {t("monthly.cards")}
-                </th>
-                <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
-                  {t("monthly.expense")}
-                </th>
-                <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
-                  {t("monthly.net")}
-                </th>
-                <th scope="col" className="hidden px-2 py-2 sm:px-3 font-medium md:table-cell" title={t("monthly.cashEndHint")}>
-                  {t("monthly.cashEnd")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {months.map((m) => {
-                const on = m.month === month.month;
-                return (
-                  <tr
-                    key={m.month}
-                    data-month={m.month}
-                    data-month-figures={`${m.income.toFixed(2)}|${m.expense.toFixed(2)}`}
-                    aria-selected={on}
-                    onClick={() => open(m.month, true)}
-                    className={`cursor-pointer border-b border-[var(--edge-soft)] text-right last:border-0 hover:bg-[var(--edge-soft)] ${
-                      on ? "bg-teal-50 dark:bg-teal-950/40" : ""
-                    } ${m.when === "future" ? "text-zinc-500 dark:text-zinc-400" : ""}`}
-                  >
-                    <th scope="row" className="px-2 py-2 sm:px-3 text-left font-medium">
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        aria-label={t("monthly.open", { month: monthLabel(m.month, locale) })}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          open(m.month, true);
-                        }}
-                      >
-                        <span className="sm:hidden">{shortMonth(m.month, locale)}</span>
-                        <span className="hidden sm:inline">{monthLabel(m.month, locale)}</span>
-                      </button>
-                      {m.when === "current" ? (
-                        <span className="ml-1 text-xs text-teal-600 sm:ml-2" title={t("monthly.thisMonth")}>
-                          <span className="sm:hidden">•</span>
-                          <span className="hidden sm:inline">{t("monthly.thisMonth")}</span>
-                        </span>
-                      ) : null}
-                      {m.when === "future" ? <span className="ml-2 hidden text-xs italic sm:inline">{t("monthly.planned")}</span> : null}
-                    </th>
-                    <td className="px-2 py-2 sm:px-3">
-                      <Amount value={m.income} currency={display} tone="pos" />
-                    </td>
-                    <td className="hidden px-2 py-2 sm:px-3 sm:table-cell">
-                      <Amount value={m.spending} currency={display} />
-                    </td>
-                    <td className="hidden px-2 py-2 sm:px-3 sm:table-cell">
-                      <Amount value={m.cards} currency={display} />
-                    </td>
-                    <td className="px-2 py-2 sm:px-3">
-                      <Amount value={m.expense} currency={display} tone="neg" />
-                    </td>
-                    <td className="px-2 py-2 sm:px-3 font-semibold">
-                      {m.income === 0 && m.expense === 0 ? <Amount value={0} currency={display} /> : <Money amount={m.net} currency={display} tone="auto" />}
-                    </td>
-                    <td className="hidden px-2 py-2 sm:px-3 md:table-cell">
-                      {m.cashEnd == null ? "—" : <Money amount={m.cashEnd} currency={display} tone={m.cashEnd < 0 ? "neg" : undefined} />}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot className="border-t-2 border-[var(--edge)] text-right text-xs">
-              {pastMonths.length > 0 ? (
-                <TotalsRow label={t("monthly.averagePast", { count: pastMonths.length })} totals={pastTotals} currency={display} />
-              ) : null}
-              {aheadMonths.length > 0 ? (
-                <TotalsRow label={t("monthly.totalAhead", { count: aheadMonths.length })} totals={aheadTotals} currency={display} />
-              ) : null}
-            </tfoot>
-          </table>
-        </div>
-      </Card>
-
-      <div ref={detailRef} className="scroll-mt-4">
-        <MonthDetail
-          month={month}
-          display={display}
-          lookup={lookup}
-          canPrev
-          canNext={month.month < range.to}
-          onStep={(by) => open(stepMonth(month.month, by), false)}
-        />
-      </div>
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          { id: "table", label: t("monthly.tableTitle"), w: 12, node: table },
+          { id: "month", label: t("pageLayout.month"), w: 12, node: detail },
+        ]}
+      >
+        {table}
+        {detail}
+      </PageCanvas>
     </div>
   );
 }

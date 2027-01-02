@@ -95,7 +95,7 @@ test.describe("Pocket timeline", () => {
   test("Plan's first segment, Next 12 months; the old addresses land there", async ({ page }) => {
     await enterPocket(page, { path: "/planner" });
     const timeline = plan(page).getByRole("button", { name: "Next 12 months" });
-    await expect(plan(page).getByRole("button")).toHaveText(["Next 12 months", "Forecast"]);
+    await expect(plan(page).getByRole("button")).toHaveText(["Next 12 months", "Debt calendar", "Forecast"]);
     await expect(timeline).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("h1[data-pocket-title]")).toHaveText("Plan");
     await expect(today(page)).toBeAttached();
@@ -274,7 +274,7 @@ test.describe("Pocket timeline, widths and Turkish", () => {
     for (const locale of [undefined, "tr"] as const) {
       test(`Plan's picker fits ${width}px${locale ? " in Turkish" : ""}`, async ({ page }) => {
         await enterPocket(page, { width, locale });
-        if (locale) await expect(plan(page).getByRole("button")).toHaveText(["Önümüzdeki 12 ay", "Tahmin"]);
+        if (locale) await expect(plan(page).getByRole("button")).toHaveText(["Önümüzdeki 12 ay", "Borç takvimi", "Tahmin"]);
         await expect(today(page)).toBeAttached();
         await segmentFits(page, width);
       });

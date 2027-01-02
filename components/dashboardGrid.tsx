@@ -48,6 +48,7 @@ import {
   isCardId,
   NormalizedLayout,
   ProfileLayout,
+  Width,
   widthsFor,
 } from "@/lib/ui/dashboardLayout";
 import { LayoutChange } from "@/lib/ui/useDashboardLayout";
@@ -171,7 +172,9 @@ export function DashboardGrid({
                 id={id}
                 box={boxes[id]}
                 size={sizes.get(id)!}
-                profile={profile}
+                label={t(cardSpec(id).labelKey)}
+                widths={widthsFor(id, profile)}
+                canHide={cardSpec(id).always !== "v2"}
                 editing={editing}
                 first={index === 0}
                 last={index === cards.length - 1}
@@ -232,7 +235,7 @@ export function DashboardGrid({
  * whenever one of them resizes — a chart loading, a list growing, the
  * window or the density changing.
  */
-function useMeasuredGrid() {
+export function useMeasuredGrid() {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const nodes = useRef(new Map<string, HTMLElement>());
   const observer = useRef<ResizeObserver | null>(null);
@@ -304,11 +307,14 @@ function useMeasuredGrid() {
   return { gridRef, measureRef, ...metrics };
 }
 
-function GridCell({
+/** One card on the grid, and the bar it's arranged by; the other pages' sections use it too (components/pageCanvas.tsx). */
+export function GridCell({
   id,
   box,
   size,
-  profile,
+  label,
+  widths,
+  canHide,
   editing,
   first,
   last,
@@ -319,10 +325,12 @@ function GridCell({
   onOptions,
   children,
 }: {
-  id: CardId;
+  id: string;
   box: GridBox;
   size: CardSize;
-  profile: GridProfile;
+  label: string;
+  widths: readonly Width[];
+  canHide: boolean;
   editing: boolean;
   first: boolean;
   last: boolean;
@@ -334,11 +342,9 @@ function GridCell({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const label = t(cardSpec(id).labelKey);
   const { attributes, listeners, setNodeRef, isDragging, isOver } = useSortable({ id, disabled: !editing });
   const fixed = size.h !== "fit";
   const target = editing && isOver && !isDragging;
-  const always = cardSpec(id).always === "v2";
 
   const iconBtn =
     "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-[var(--surface)] hover:text-zinc-800 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:text-zinc-100";
@@ -380,7 +386,7 @@ function GridCell({
             </button>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
               <div role="group" aria-label={t("grid.widthOf", { card: label })} className="flex rounded-md bg-[var(--surface)] p-0.5">
-                {widthsFor(id, profile).map((w) => (
+                {widths.map((w) => (
                   <button
                     key={w}
                     type="button"
@@ -420,11 +426,11 @@ function GridCell({
               <button type="button" onClick={() => onStep(1)} disabled={last} className={iconBtn} aria-label={t("grid.moveLater", { card: label })}>
                 ↓
               </button>
-              {always ? null : (
+              {canHide ? (
                 <button type="button" onClick={onHide} className={`${iconBtn} hover:text-red-600`} aria-label={t("grid.hideCard", { card: label })}>
                   ✕
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         ) : null}

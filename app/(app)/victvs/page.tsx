@@ -24,6 +24,7 @@ import { sumAmounts } from "@/lib/domain/money";
 import { todayISO } from "@/lib/domain/recurrence";
 import { ParsedSession, parseVictvsPaste } from "@/lib/domain/victvsParser";
 import { useFormatDate } from "@/lib/useFormatDate";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, columnClass, useColumns } from "@/components/columns";
 import { COLLAPSE_HISTORY_KEY, useLocalToggle } from "@/lib/prefs";
@@ -73,6 +74,7 @@ function VictvsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const { columns, setColumns } = useColumns("renovator-cols-victvs");
+  const canvas = usePageCanvas("victvs");
   const collapseHistory = useLocalToggle(COLLAPSE_HISTORY_KEY, true);
   const [latestFirst, setLatestFirst] = useState(true);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -206,41 +208,17 @@ function VictvsPage() {
   const monthLabel = (month: string) =>
     new Date(`${month}-01T00:00:00`).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-US", { month: "long" });
 
-  return (
-    <div className={`mx-auto space-y-4 ${columns === 1 ? "max-w-5xl 3xl:max-w-7xl" : "max-w-none"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold">{t("victvs.title")}</h1>
-          <p className="text-sm text-zinc-500">
-            {t("victvs.unpaid")}: <span className="font-semibold text-green-600 tabular-nums">{formatAmount(unpaid.now.total, "USD", locale)}</span>
-            {unpaid.scheduled.count > 0 ? (
-              <span className="ml-2 text-xs" data-victvs-scheduled>
-                {t("victvs.scheduledLine", { amount: formatAmount(unpaid.scheduled.total, "USD", locale), count: unpaid.scheduled.count })}
-              </span>
-            ) : null}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ColumnsToggle columns={columns} onChange={setColumns} />
-          <Button onClick={() => setAddOpen(true)}>+ {t("victvs.addSession")}</Button>
-          <Button onClick={() => setRemitOpen(true)} data-remit-open>
-            ✓ {t("victvs.remitButton")}
-          </Button>
-          <Button variant="primary" onClick={() => setPasteOpen(true)}>
-            ⎘ {t("victvs.pasteButton")}
-          </Button>
-        </div>
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const forecastCard = forecast && (sessions.data ?? []).length > 0 ? (
+    <Card>
+      <CardHeader title={t("victvs.forecastTitle")} />
+      <div className="p-4">
+        <VictvsForecastView forecast={forecast} editable />
       </div>
-
-      {forecast && (sessions.data ?? []).length > 0 ? (
-        <Card>
-          <CardHeader title={t("victvs.forecastTitle")} />
-          <div className="p-4">
-            <VictvsForecastView forecast={forecast} editable />
-          </div>
-        </Card>
-      ) : null}
-
+    </Card>
+  ) : null;
+  const sessionList = (
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="flex gap-1 rounded-lg bg-[var(--edge-soft)] p-1">
@@ -361,55 +339,96 @@ function VictvsPage() {
           );
         })
       )}
+    </div>
+  );
+  const payoutsCard = payoutGroups.length > 0 ? (
+    <Card>
+      <CardHeader title={t("victvs.payouts")} />
+      <div className="space-y-2 p-2">
+        {payoutGroups.map(([year, months]) => {
+          const key = `payouts-${year}`;
+          const yearCollapsed = collapsed.has(key);
+          const yearTotal = sumAmounts("USD", months.flatMap((m) => m.items.map((p) => p.total)));
+          return (
+            <div key={key}>
+              <button onClick={() => toggleCollapsed(key)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
+                <span className="text-sm font-bold">{yearCollapsed ? "▸" : "▾"} {year}</span>
+                <span className="text-xs text-zinc-400 tabular-nums">{formatAmount(yearTotal, "USD", locale)}</span>
+              </button>
+              {yearCollapsed
+                ? null
+                : months.map(({ month, items, total }) => (
+                    <div key={month} className="ml-3 border-l border-[var(--edge-soft)] pl-2">
+                      <div className="flex items-center gap-2 px-2 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        {monthLabel(month)}
+                        <span className="font-normal normal-case tabular-nums">{formatAmount(total, "USD", locale)}</span>
+                      </div>
+                      <ul className="divide-y divide-[var(--edge-soft)]">
+                        {items.map((p) => {
+                          const account = (accounts.data ?? []).find((a) => a.id === p.accountId);
+                          return (
+                            <li key={p.id} className="flex items-center justify-between gap-2 px-2 py-2.5 text-sm">
+                              <div>
+                                <span className="font-medium text-green-600 tabular-nums">+{formatAmount(p.total, "USD", locale)}</span>
+                                <span className="ml-2 text-zinc-500">
+                                  {p.sessionCount} {t("victvs.sessions")} → {account?.name ?? "?"} · {fmtDate(p.paymentDate)}
+                                </span>
+                              </div>
+                              <Button variant="ghost" onClick={() => window.confirm(t("common.confirmDelete")) && undoPayout.mutate(p.id)}>
+                                {t("victvs.undoPayout")}
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  ) : null;
 
-      {payoutGroups.length > 0 ? (
-        <Card>
-          <CardHeader title={t("victvs.payouts")} />
-          <div className="space-y-2 p-2">
-            {payoutGroups.map(([year, months]) => {
-              const key = `payouts-${year}`;
-              const yearCollapsed = collapsed.has(key);
-              const yearTotal = sumAmounts("USD", months.flatMap((m) => m.items.map((p) => p.total)));
-              return (
-                <div key={key}>
-                  <button onClick={() => toggleCollapsed(key)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
-                    <span className="text-sm font-bold">{yearCollapsed ? "▸" : "▾"} {year}</span>
-                    <span className="text-xs text-zinc-400 tabular-nums">{formatAmount(yearTotal, "USD", locale)}</span>
-                  </button>
-                  {yearCollapsed
-                    ? null
-                    : months.map(({ month, items, total }) => (
-                        <div key={month} className="ml-3 border-l border-[var(--edge-soft)] pl-2">
-                          <div className="flex items-center gap-2 px-2 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                            {monthLabel(month)}
-                            <span className="font-normal normal-case tabular-nums">{formatAmount(total, "USD", locale)}</span>
-                          </div>
-                          <ul className="divide-y divide-[var(--edge-soft)]">
-                            {items.map((p) => {
-                              const account = (accounts.data ?? []).find((a) => a.id === p.accountId);
-                              return (
-                                <li key={p.id} className="flex items-center justify-between gap-2 px-2 py-2.5 text-sm">
-                                  <div>
-                                    <span className="font-medium text-green-600 tabular-nums">+{formatAmount(p.total, "USD", locale)}</span>
-                                    <span className="ml-2 text-zinc-500">
-                                      {p.sessionCount} {t("victvs.sessions")} → {account?.name ?? "?"} · {fmtDate(p.paymentDate)}
-                                    </span>
-                                  </div>
-                                  <Button variant="ghost" onClick={() => window.confirm(t("common.confirmDelete")) && undoPayout.mutate(p.id)}>
-                                    {t("victvs.undoPayout")}
-                                  </Button>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </div>
-                      ))}
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      ) : null}
+  return (
+    <div className={`mx-auto space-y-4 ${columns === 1 ? "max-w-5xl 3xl:max-w-7xl" : "max-w-none"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold">{t("victvs.title")}</h1>
+          <p className="text-sm text-zinc-500">
+            {t("victvs.unpaid")}: <span className="font-semibold text-green-600 tabular-nums">{formatAmount(unpaid.now.total, "USD", locale)}</span>
+            {unpaid.scheduled.count > 0 ? (
+              <span className="ml-2 text-xs" data-victvs-scheduled>
+                {t("victvs.scheduledLine", { amount: formatAmount(unpaid.scheduled.total, "USD", locale), count: unpaid.scheduled.count })}
+              </span>
+            ) : null}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PageLayoutButton canvas={canvas} />
+          <ColumnsToggle columns={columns} onChange={setColumns} />
+          <Button onClick={() => setAddOpen(true)}>+ {t("victvs.addSession")}</Button>
+          <Button onClick={() => setRemitOpen(true)} data-remit-open>
+            ✓ {t("victvs.remitButton")}
+          </Button>
+          <Button variant="primary" onClick={() => setPasteOpen(true)}>
+            ⎘ {t("victvs.pasteButton")}
+          </Button>
+        </div>
+      </div>
+
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          forecastCard && { id: "forecast", label: t("victvs.forecastTitle"), w: 12, node: forecastCard },
+          { id: "sessions", label: t("pageLayout.sessions"), w: 12, node: sessionList },
+          payoutsCard && { id: "payouts", label: t("victvs.payouts"), w: 12, node: payoutsCard },
+        ]}
+      >
+        {forecastCard}
+        {sessionList}
+        {payoutsCard}
+      </PageCanvas>
 
       <PasteModal
         open={pasteOpen}

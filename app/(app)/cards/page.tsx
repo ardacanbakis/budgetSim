@@ -29,6 +29,8 @@ import { ViewSwitcher } from "@/components/viewSwitcher";
 import { useSurfaceView } from "@/lib/ui/useViews";
 import { todayISO } from "@/lib/domain/recurrence";
 import { useFormatDate } from "@/lib/useFormatDate";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
+import { Width } from "@/lib/ui/dashboardLayout";
 import { useI18n } from "@/lib/i18n";
 import { ColumnsToggle, columnClass, useColumns } from "@/components/columns";
 import { pocketable } from "@/components/pocket/pocketable";
@@ -73,6 +75,7 @@ function PurchasesPage() {
   const purchaseColumns = useColumns("renovator-cols-bigpurchases", 2);
   const view = useSurfaceView("cards");
   const tab = useLocalChoice<(typeof TABS)[number]>(CARDS_TAB_KEY, TABS, "cards");
+  const canvas = usePageCanvas(tab.value === "cards" ? "cards" : "cards-purchases");
 
   const updateAccount = useAppMutation(
     (v: { id: string; patch: Parameters<typeof repo.updateAccount>[1] }) => repo.updateAccount(v.id, v.patch),
@@ -274,11 +277,220 @@ function PurchasesPage() {
     </Card>
   );
 
+  // the page's sections, each drawn once: in its usual place below, or where Edit layout put it
+  const listed = LIST_SHAPES.includes(view.shape) && view.shape !== "table";
+  // arranging starts from the columns the page is showing
+  const across = view.shape === "grid" ? view.columns : columns;
+  const cardWidth: Width = across === 1 ? 12 : across === 2 ? 6 : 4;
+  const cardSections = cards.map((card) => {
+    const owed = standings.get(card.id)?.owed ?? 0;
+    const schedule = cardSchedule(book, card.id, thisMonth);
+    const next = nextCardPayment(book, card, today);
+    const payments = recentPayments(card.id);
+    const bigPurchases = byAccount.get(card.id)?.length ?? 0;
+    const avg = stats?.byAccount.get(card.id);
+    return {
+      id: `card:${card.id}`,
+      label: card.name,
+      w: cardWidth,
+      node: (
+      <Card key={card.id}>
+        <CardHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {card.name}
+              {/* the headline is the next statement; the whole debt comes second */}
+              {next ? (
+                <span title={t("cards.nextPaymentHint")} data-card-next>
+                  <Badge tone={next.date != null && next.date < today ? "red" : "amber"}>
+                    {t("cards.nextPayment", { amount: formatAmount(next.amount, card.currency, locale), date: nextWhen(next) })}
+                    {/* your expectation, not only what's tracked, makes this figure */}
+                    {estimateTopUps(book, card.id, next.month).some((u) => u.month === next.month) ? ` · ${t("cards.expectedBadge")}` : null}
+                  </Badge>
+                </span>
+              ) : null}
+              {/* payments recorded but not made, plus charges no payment covers yet */}
+              <span title={t("cards.owedHint")} data-card-owed>
+                <Badge tone={owed > 0.005 ? "zinc" : "green"}>
+                  {owed <= 0.005
+                    ? t("cards.nothingOwed")
+                    : schedule.length > 1
+                      ? t("cards.totalOwedMonths", { amount: formatAmount(owed, card.currency, locale), count: schedule.length })
+                      : t("cards.totalOwed", { amount: formatAmount(owed, card.currency, locale) })}
+                </Badge>
+              </span>
+              {avg ? (
+                <Badge tone="zinc">
+                  {t("purchases.avgMonthlySpend")}: {formatAmount(avg, displayCurrency, locale)}
+                </Badge>
+              ) : null}
+              {standings.get(card.id)?.available != null ? (
+                <Badge tone={standings.get(card.id)!.available! < 0 ? "red" : "green"}>
+                  {standings.get(card.id)!.available! < 0
+                    ? t("cards.limitOver", {
+                        amount: formatAmount(-standings.get(card.id)!.available!, card.currency, locale),
+                      })
+                    : t("cards.limitLeft", {
+                        amount: formatAmount(standings.get(card.id)!.available!, card.currency, locale),
+                        limit: formatAmount(card.creditLimit ?? 0, card.currency, locale),
+                      })}
+                </Badge>
+              ) : null}
+              {card.paymentDay ? (
+                <span className="text-xs font-normal text-zinc-400">
+                  {t("accounts.paymentDueOn", { day: card.paymentDay })}
+                </span>
+              ) : null}
+            </span>
+          }
+          action={
+            <div className="flex items-center gap-2">
+              {standings.get(card.id)?.idle ? (
+                <Button
+                  variant="ghost"
+                  title={t("cards.inactiveHint")}
+                  onClick={() => setArchived.mutate({ id: card.id, archived: true })}
+                >
+                  {t("cards.markInactive")}
+                </Button>
+              ) : null}
+              <Button variant="ghost" onClick={() => setDetailsCard(card)}>
+                {t("cards.openDetails")}
+              </Button>
+              <Button variant="ghost" onClick={() => setEditingCard(card)}>
+                {t("common.edit")}
+              </Button>
+              <Button onClick={() => setPaying(card)}>{t("cards.recordPayment")}</Button>
+            </div>
+          }
+        />
+
+        {/* what this card is going to cost you, month by month */}
+        {schedule.length ? (
+          <div className="border-b border-[var(--edge-soft)] px-4 py-2">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+              {t("cards.upcomingByMonth")}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {schedule.map(({ month, total }) => (
+                <span key={month} className="text-xs tabular-nums text-zinc-500">
+                  {monthLabel(month)}{" "}
+                  <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                    {formatAmount(total, card.currency, locale)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* and what you've paid it, or are about to: each payment is the spending */}
+        {payments.length ? (
+          <div className="border-b border-[var(--edge-soft)] px-4 py-2">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+              {t("cards.paymentsMade")}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {payments.map((p) => (
+                <li key={p.groupId} className="flex items-center gap-2 text-xs">
+                  <span className="text-zinc-500">{fmtDate(p.date)}</span>
+                  <span className="min-w-0 flex-1 truncate text-zinc-400">{p.paying.description}</span>
+                  {p.made ? null : <Badge tone="amber">{t("tx.planned")}</Badge>}
+                  <span className="tabular-nums text-red-600">−{formatAmount(p.amount, card.currency, locale)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {bigPurchases ? (
+          <button
+            type="button"
+            onClick={() => tab.setValue("purchases")}
+            className="w-full px-4 py-2 text-left text-xs text-teal-600 hover:underline dark:text-teal-400"
+          >
+            {bigPurchases === 1 ? t("cards.seeBigPurchasesOne") : t("cards.seeBigPurchases", { count: bigPurchases })} →
+          </button>
+        ) : null}
+      </Card>
+    ),
+    };
+  });
+  // the views of every card at once; each derives from the same CardBook the
+  // list does (lib/ui/cardViews.ts)
+  const lens =
+    view.shape === "table" ? (
+      cardsTable
+    ) : !LIST_SHAPES.includes(view.shape) && rates.data ? (
+      <CardsLens
+        shape={view.shape}
+        accounts={accountList}
+        book={book}
+        today={today}
+        usdPer={rates.data.usdPer}
+        display={displayCurrency}
+        onOpen={setDetailsCard}
+        onPay={setPaying}
+      />
+    ) : null;
+  const purchaseSections = cards
+    .filter((card) => (byAccount.get(card.id) ?? []).length > 0)
+    .map((card) => ({
+      id: `purchases:${card.id}`,
+      label: card.name,
+      w: 12 as const,
+      node: (
+        <Card key={card.id}>
+          <CardHeader title={card.name} />
+          <div className={purchaseGrid} data-purchase-grid>
+            {(byAccount.get(card.id) ?? []).map((p) => renderPurchase(p, card))}
+          </div>
+        </Card>
+      ),
+    }));
+  const otherPurchases = nonCardPurchases.length > 0 ? (
+    <Card>
+      <CardHeader title={t("purchases.otherAccounts")} />
+      <div className={purchaseGrid}>
+        {nonCardPurchases.map((p) =>
+          renderPurchase(
+            p,
+            accountList.find((a) => a.id === p.accountId)
+          )
+        )}
+      </div>
+    </Card>
+  ) : null;
+  const retiredCard = retired.length > 0 ? (
+    <Card>
+      <CardHeader
+        title={`${t("cards.inactive")} (${retired.length})`}
+        action={
+          <Button variant="ghost" onClick={() => setShowRetired((v) => !v)}>
+            {showRetired ? t("common.close") : t("cards.showRetired")}
+          </Button>
+        }
+      />
+      {showRetired ? (
+        <ul className="divide-y divide-[var(--edge-soft)] p-2">
+          {retired.map((card) => (
+            <li key={card.id} className="flex items-center gap-3 px-2 py-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-zinc-500">{card.name}</span>
+              <Button onClick={() => setArchived.mutate({ id: card.id, archived: false })}>
+                {t("cards.markActive")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Card>
+  ) : null;
+
   return (
     <div className={`mx-auto space-y-4 ${columns === 1 ? "max-w-5xl 3xl:max-w-7xl" : "max-w-none"}`}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t("cards.title")}</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ViewSwitcher
             surface="cards"
             shape={view.shape}
@@ -294,6 +506,7 @@ function PurchasesPage() {
           ) : LIST_SHAPES.includes(view.shape) ? (
             <ColumnsToggle columns={columns} onChange={setColumns} max={2} />
           ) : null}
+          <PageLayoutButton canvas={canvas} />
           <Button variant="primary" onClick={() => setModalOpen(true)}>
             + {t("purchases.newPurchase")}
           </Button>
@@ -323,221 +536,45 @@ function PurchasesPage() {
 
       {/* big purchases: each installment is paid with that month's card payment, nothing to tick */}
       {tab.value === "purchases" ? (
-        <div className="space-y-4">
+        <>
           <p className="text-xs text-zinc-500">{t("cards.bigPurchasesHint")}</p>
           {(purchases.data ?? []).length === 0 ? <EmptyState>{t("purchases.empty")}</EmptyState> : null}
-          {cards
-            .filter((card) => (byAccount.get(card.id) ?? []).length > 0)
-            .map((card) => (
-              <Card key={card.id}>
-                <CardHeader title={card.name} />
-                <div className={purchaseGrid} data-purchase-grid>
-                  {(byAccount.get(card.id) ?? []).map((p) => renderPurchase(p, card))}
-                </div>
-              </Card>
-            ))}
-        </div>
-      ) : null}
-
-      {/* what each card costs beyond its taksit, and whether the plan
-          carries it: the same question every shape of this page raises */}
-      {tab.value === "cards" ? <CardSpendCard /> : null}
-
-      {tab.value === "cards" && view.shape === "table" ? cardsTable : null}
-
-      {/* the three views of every card at once; each derives from the same
-          CardBook the list does (lib/ui/cardViews.ts) */}
-      {tab.value === "cards" && !LIST_SHAPES.includes(view.shape) && rates.data ? (
-        <CardsLens
-          shape={view.shape}
-          accounts={accountList}
-          book={book}
-          today={today}
-          usdPer={rates.data.usdPer}
-          display={displayCurrency}
-          onOpen={setDetailsCard}
-          onPay={setPaying}
-        />
-      ) : null}
-
-      <div
-        className={
-          tab.value !== "cards" || !LIST_SHAPES.includes(view.shape) || view.shape === "table"
-            ? "hidden"
-            : view.shape === "grid"
-              ? columnClass(view.columns)
-              : columnClass(columns)
-        }
-      >
-      {cards.map((card) => {
-        const owed = standings.get(card.id)?.owed ?? 0;
-        const schedule = cardSchedule(book, card.id, thisMonth);
-        const next = nextCardPayment(book, card, today);
-        const payments = recentPayments(card.id);
-        const bigPurchases = byAccount.get(card.id)?.length ?? 0;
-        const avg = stats?.byAccount.get(card.id);
-        return (
-          <Card key={card.id}>
-            <CardHeader
-              title={
-                <span className="flex flex-wrap items-center gap-2">
-                  {card.name}
-                  {/* the headline is the next statement; the whole debt comes second */}
-                  {next ? (
-                    <span title={t("cards.nextPaymentHint")} data-card-next>
-                      <Badge tone={next.date != null && next.date < today ? "red" : "amber"}>
-                        {t("cards.nextPayment", { amount: formatAmount(next.amount, card.currency, locale), date: nextWhen(next) })}
-                        {/* your expectation, not only what's tracked, makes this figure */}
-                        {estimateTopUps(book, card.id, next.month).some((u) => u.month === next.month) ? ` · ${t("cards.expectedBadge")}` : null}
-                      </Badge>
-                    </span>
-                  ) : null}
-                  {/* payments recorded but not made, plus charges no payment covers yet */}
-                  <span title={t("cards.owedHint")} data-card-owed>
-                    <Badge tone={owed > 0.005 ? "zinc" : "green"}>
-                      {owed <= 0.005
-                        ? t("cards.nothingOwed")
-                        : schedule.length > 1
-                          ? t("cards.totalOwedMonths", { amount: formatAmount(owed, card.currency, locale), count: schedule.length })
-                          : t("cards.totalOwed", { amount: formatAmount(owed, card.currency, locale) })}
-                    </Badge>
-                  </span>
-                  {avg ? (
-                    <Badge tone="zinc">
-                      {t("purchases.avgMonthlySpend")}: {formatAmount(avg, displayCurrency, locale)}
-                    </Badge>
-                  ) : null}
-                  {standings.get(card.id)?.available != null ? (
-                    <Badge tone={standings.get(card.id)!.available! < 0 ? "red" : "green"}>
-                      {standings.get(card.id)!.available! < 0
-                        ? t("cards.limitOver", {
-                            amount: formatAmount(-standings.get(card.id)!.available!, card.currency, locale),
-                          })
-                        : t("cards.limitLeft", {
-                            amount: formatAmount(standings.get(card.id)!.available!, card.currency, locale),
-                            limit: formatAmount(card.creditLimit ?? 0, card.currency, locale),
-                          })}
-                    </Badge>
-                  ) : null}
-                  {card.paymentDay ? (
-                    <span className="text-xs font-normal text-zinc-400">
-                      {t("accounts.paymentDueOn", { day: card.paymentDay })}
-                    </span>
-                  ) : null}
-                </span>
-              }
-              action={
-                <div className="flex items-center gap-2">
-                  {standings.get(card.id)?.idle ? (
-                    <Button
-                      variant="ghost"
-                      title={t("cards.inactiveHint")}
-                      onClick={() => setArchived.mutate({ id: card.id, archived: true })}
-                    >
-                      {t("cards.markInactive")}
-                    </Button>
-                  ) : null}
-                  <Button variant="ghost" onClick={() => setDetailsCard(card)}>
-                    {t("cards.openDetails")}
-                  </Button>
-                  <Button variant="ghost" onClick={() => setEditingCard(card)}>
-                    {t("common.edit")}
-                  </Button>
-                  <Button onClick={() => setPaying(card)}>{t("cards.recordPayment")}</Button>
-                </div>
-              }
-            />
-
-            {/* what this card is going to cost you, month by month */}
-            {schedule.length ? (
-              <div className="border-b border-[var(--edge-soft)] px-4 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">
-                  {t("cards.upcomingByMonth")}
-                </p>
-                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                  {schedule.map(({ month, total }) => (
-                    <span key={month} className="text-xs tabular-nums text-zinc-500">
-                      {monthLabel(month)}{" "}
-                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                        {formatAmount(total, card.currency, locale)}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {/* and what you've paid it, or are about to: each payment is the spending */}
-            {payments.length ? (
-              <div className="border-b border-[var(--edge-soft)] px-4 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">
-                  {t("cards.paymentsMade")}
-                </p>
-                <ul className="mt-1 space-y-0.5">
-                  {payments.map((p) => (
-                    <li key={p.groupId} className="flex items-center gap-2 text-xs">
-                      <span className="text-zinc-500">{fmtDate(p.date)}</span>
-                      <span className="min-w-0 flex-1 truncate text-zinc-400">{p.paying.description}</span>
-                      {p.made ? null : <Badge tone="amber">{t("tx.planned")}</Badge>}
-                      <span className="tabular-nums text-red-600">−{formatAmount(p.amount, card.currency, locale)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {bigPurchases ? (
-              <button
-                type="button"
-                onClick={() => tab.setValue("purchases")}
-                className="w-full px-4 py-2 text-left text-xs text-teal-600 hover:underline dark:text-teal-400"
-              >
-                {bigPurchases === 1 ? t("cards.seeBigPurchasesOne") : t("cards.seeBigPurchases", { count: bigPurchases })} →
-              </button>
-            ) : null}
-          </Card>
-        );
-      })}
-      </div>
-
-      {tab.value === "purchases" && nonCardPurchases.length > 0 ? (
-        <Card>
-          <CardHeader title={t("purchases.otherAccounts")} />
-          <div className={purchaseGrid}>
-            {nonCardPurchases.map((p) =>
-              renderPurchase(
-                p,
-                accountList.find((a) => a.id === p.accountId)
-              )
-            )}
-          </div>
-        </Card>
-      ) : null}
-
-      {retired.length > 0 ? (
-        <Card>
-          <CardHeader
-            title={`${t("cards.inactive")} (${retired.length})`}
-            action={
-              <Button variant="ghost" onClick={() => setShowRetired((v) => !v)}>
-                {showRetired ? t("common.close") : t("cards.showRetired")}
-              </Button>
-            }
-          />
-          {showRetired ? (
-            <ul className="divide-y divide-[var(--edge-soft)] p-2">
-              {retired.map((card) => (
-                <li key={card.id} className="flex items-center gap-3 px-2 py-2">
-                  <span className="min-w-0 flex-1 truncate text-sm text-zinc-500">{card.name}</span>
-                  <Button onClick={() => setArchived.mutate({ id: card.id, archived: false })}>
-                    {t("cards.markActive")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Card>
-      ) : null}
+          <PageCanvas
+            canvas={canvas}
+            sections={[
+              ...purchaseSections,
+              otherPurchases && { id: "other", label: t("purchases.otherAccounts"), w: 12, node: otherPurchases },
+              retiredCard && { id: "retired", label: t("cards.inactive"), w: 12, node: retiredCard },
+            ]}
+          >
+            {purchaseSections.map((section) => section.node)}
+            {otherPurchases}
+            {retiredCard}
+          </PageCanvas>
+        </>
+      ) : (
+        <PageCanvas
+          canvas={canvas}
+          sections={[
+            { id: "spend", label: t("cardSpend.title"), w: 12, node: <CardSpendCard /> },
+            ...(listed ? cardSections : []),
+            !listed && lens && { id: "lens", label: t("pageLayout.cardsList"), w: 12, node: lens },
+            retiredCard && { id: "retired", label: t("cards.inactive"), w: 12, node: retiredCard },
+          ]}
+        >
+          {/* what each card costs beyond its taksit, and whether the plan
+              carries it: the same question every shape of this page raises */}
+          <CardSpendCard />
+          {listed ? (
+            <div className={view.shape === "grid" ? columnClass(view.columns) : columnClass(columns)}>
+              {cardSections.map((section) => section.node)}
+            </div>
+          ) : (
+            lens
+          )}
+          {retiredCard}
+        </PageCanvas>
+      )}
 
       <AccountModal
         open={editingCard != null}

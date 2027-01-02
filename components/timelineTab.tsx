@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Fragment, ReactNode, useMemo, useRef, useState } from "react";
+import { Fragment, ReactNode, RefObject, useMemo, useState } from "react";
 import { CardPaymentModal } from "@/components/cardPaymentModal";
 import { describeTx, TxLookup, useDueLabel, useTxLookup } from "@/components/pocket/dayList";
 import { ClipboardGlyph, expectedParts, FlagGlyph, RunwayCallout, useMilestoneText } from "@/components/timelineParts";
@@ -18,6 +18,7 @@ import { snapshotFromTable } from "@/lib/domain/fx";
 import { addDays } from "@/lib/domain/recurrence";
 import { tryRunway } from "@/lib/domain/runway";
 import { TimelineEvent } from "@/lib/domain/timeline";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { monthLabel } from "@/lib/ui/pocket/dayGroups";
 import { dayLabel } from "@/lib/ui/pocket/dates";
@@ -42,6 +43,7 @@ import {
   timelineHref,
   timelineWindow,
 } from "@/lib/ui/timeline";
+import { useTodayJump } from "@/lib/ui/useTodayJump";
 import { LOOKAHEAD_MONTHS, useTimeline } from "@/lib/useTimeline";
 
 const TimelineChart = dynamic(() => import("@/components/timelineChart"), {
@@ -75,10 +77,21 @@ const segmentClass = (on: boolean) =>
  *   ahead.
  * - With an account picked (?account= too): its rows, both legs of a
  *   transfer on it, nets in its currency and the balance after each row.
+ * It opens centred on today, and a button leads back there whenever today is
+ * off the screen (useTodayJump). Edit layout arranges the cards (pageCanvas.tsx).
  * Milestones and imported history are switches kept on the device, shared
  * with Pocket (lib/ui/timeline.ts TIMELINE_KEYS).
  */
-export function TimelineTab({ tabs, accountParam }: { tabs: ReactNode; accountParam: string | null }) {
+export function TimelineTab({
+  tabs,
+  accountParam,
+  entered,
+}: {
+  tabs: ReactNode;
+  accountParam: string | null;
+  /** whether this visit has been centred on today already (useTodayJump) */
+  entered: RefObject<boolean>;
+}) {
   const { t, locale } = useI18n();
   const repo = useRepo();
   const accounts = useAccounts();
@@ -99,7 +112,9 @@ export function TimelineTab({ tabs, accountParam }: { tabs: ReactNode; accountPa
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [paying, setPaying] = useState<TimelineEvent | null>(null);
   const [planning, setPlanning] = useState<TransferPrefill | null>(null);
-  const dividerRef = useRef<HTMLLIElement | null>(null);
+  const [dividerEl, setDividerEl] = useState<HTMLLIElement | null>(null);
+  const { offscreen, jump } = useTodayJump(dividerEl, "--app-header-h", entered);
+  const canvas = usePageCanvas("timeline");
 
   const invalidate = [KEYS.transactions, KEYS.accounts];
   const updateTx = useAppMutation(
@@ -168,20 +183,169 @@ export function TimelineTab({ tabs, accountParam }: { tabs: ReactNode; accountPa
   const divider = (
     <TodayDivider
       key="today"
-      divRef={(el) => {
-        dividerRef.current = el;
-      }}
+      divRef={setDividerEl}
       today={today}
       overdue={view.overdue}
       rowProps={rowProps}
     />
   );
 
+  const runwayCard = runway ? <RunwayCallout runway={runway} months={LOOKAHEAD_MONTHS} onPlan={setPlanning} /> : null;
+  const lowestCard = (
+    <Card>
+      <CardHeader title={t("timeline.lowestTitle")} />
+      {lows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-zinc-500">{t("timeline.nothingAhead", { months: LOOKAHEAD_MONTHS })}</p>
+      ) : (
+        <ul data-lowest className="divide-y divide-[var(--edge-soft)]">
+          {lows.map(({ account: a, low }) => {
+            const late = view.overdue.filter((e) => e.legs.some((l) => l.accountId === a.id)).length;
+            const below = low.belowZeroOn != null;
+            return (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  aria-pressed={account?.id === a.id}
+                  onClick={() => pick(account?.id === a.id ? null : a.id)}
+                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--edge-soft)] ${
+                    account?.id === a.id ? "bg-[var(--edge-soft)]" : ""
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{a.name}</span>
+                    <span className={`block text-xs ${below ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
+                      {below
+                        ? t("timeline.belowZeroOn", { date: shortDay(low.belowZeroOn!, locale) })
+                        : t("timeline.lowestOn", { date: shortDay(low.date, locale) })}
+                      {late > 0 ? ` · ${t("timeline.includesOverdue", { count: late })}` : ""}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-sm font-semibold tabular-nums ${low.balance < 0 ? "text-red-600" : ""}`}>
+                    {formatSigned(low.balance, a.currency, locale)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="border-t border-[var(--edge-soft)] px-4 py-2 text-xs text-zinc-500">
+        {t("timeline.lowestHint", { months: LOOKAHEAD_MONTHS })}
+      </p>
+    </Card>
+  );
+  const next30Card = (
+    <Card>
+      <CardHeader title={t("timeline.next30")} />
+      <dl data-next30 className="grid grid-cols-3 gap-2 px-4 py-3 text-sm">
+        <div>
+          <dt className="text-xs text-zinc-500">{t("timeline.inLabel")}</dt>
+          <dd className="font-semibold tabular-nums text-green-600">{formatSigned(view.next30.income, currency, locale, "in")}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-zinc-500">{t("timeline.outLabel")}</dt>
+          <dd className="font-semibold tabular-nums text-red-600">{formatSigned(view.next30.expense, currency, locale, "out")}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-zinc-500">{t("timeline.net")}</dt>
+          <dd className={`font-semibold tabular-nums ${view.next30.net < 0 ? "text-red-600" : "text-green-600"}`}>
+            {formatSigned(view.next30.net, currency, locale, view.next30.net > 0 ? "in" : "auto")}
+          </dd>
+        </div>
+      </dl>
+    </Card>
+  );
+  const balanceCard =
+    account && accountSeries ? (
+      <Card>
+        <CardHeader title={account.name} />
+        <div className="px-2 py-3">
+          <TimelineChart
+            points={accountSeries.points}
+            today={today}
+            from={span.from}
+            to={span.to}
+            currency={account.currency}
+            height={200}
+            label={t("timeline.balanceChart", { name: account.name })}
+          />
+        </div>
+      </Card>
+    ) : null;
+  const markersCard = milestones ? (
+    <Card>
+      <CardHeader
+        title={t("timeline.markersAhead")}
+        action={
+          <Link href="/planner?tab=debts" className="shrink-0 text-xs text-teal-600 hover:underline">
+            {t("debtCal.tab")} →
+          </Link>
+        }
+      />
+      {view.markers.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-zinc-500">{t("timeline.noMarkers")}</p>
+      ) : (
+        <ul data-markers className="divide-y divide-[var(--edge-soft)]">
+          {view.markers.map((e) => (
+            <MilestoneRow key={e.key} event={e} />
+          ))}
+        </ul>
+      )}
+    </Card>
+  ) : null;
+  const stream = (
+    <div className="space-y-3">
+      {view.earlier ? (
+        <Button className="w-full" onClick={() => setPast((p) => p + TIMELINE_PAGE_MONTHS)}>
+          {t("timeline.showEarlier")}
+        </Button>
+      ) : null}
+
+      {view.months.length === 0 && view.overdue.length === 0 ? (
+        <>
+          <Card>
+            <ul>{divider}</ul>
+          </Card>
+          <EmptyState>{t("timeline.empty")}</EmptyState>
+        </>
+      ) : (
+        <>
+          {view.months.map((month) => (
+            <MonthCard
+              key={month.month}
+              month={month}
+              summary={view.summaries.get(month.month)}
+              currency={currency}
+              today={today}
+              zoom={zoom}
+              options={options}
+              firstAhead={firstAhead}
+              divider={divider}
+              rowProps={rowProps}
+            />
+          ))}
+          {firstAhead == null ? (
+            <Card>
+              <ul>{divider}</ul>
+            </Card>
+          ) : null}
+        </>
+      )}
+
+      {span.to < end ? (
+        <Button className="w-full" onClick={() => setAhead((a) => a + TIMELINE_PAGE_MONTHS)}>
+          {t("timeline.showLater")}
+        </Button>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-7xl space-y-4" data-timeline>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">{t("nav.planner")}</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PageLayoutButton canvas={canvas} />
           <Button onClick={() => setTransferModal(true)}>⇄ {t("tx.newTransfer")}</Button>
           <Button variant="primary" onClick={() => setTxModal(true)}>
             + {t("tx.newTransaction")}
@@ -235,157 +399,47 @@ export function TimelineTab({ tabs, accountParam }: { tabs: ReactNode; accountPa
         </label>
         <button
           type="button"
-          onClick={() => dividerRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })}
+          onClick={jump}
           className="text-xs text-teal-600 hover:underline"
         >
           {t("timeline.today")} ↧
         </button>
       </div>
 
-      {runway ? <RunwayCallout runway={runway} months={LOOKAHEAD_MONTHS} onPlan={setPlanning} /> : null}
-
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <aside className="space-y-4 lg:sticky lg:top-4 lg:order-2">
-          <Card>
-            <CardHeader title={t("timeline.lowestTitle")} />
-            {lows.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-zinc-500">{t("timeline.nothingAhead", { months: LOOKAHEAD_MONTHS })}</p>
-            ) : (
-              <ul data-lowest className="divide-y divide-[var(--edge-soft)]">
-                {lows.map(({ account: a, low }) => {
-                  const late = view.overdue.filter((e) => e.legs.some((l) => l.accountId === a.id)).length;
-                  const below = low.belowZeroOn != null;
-                  return (
-                    <li key={a.id}>
-                      <button
-                        type="button"
-                        aria-pressed={account?.id === a.id}
-                        onClick={() => pick(account?.id === a.id ? null : a.id)}
-                        className={`flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--edge-soft)] ${
-                          account?.id === a.id ? "bg-[var(--edge-soft)]" : ""
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">{a.name}</span>
-                          <span className={`block text-xs ${below ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
-                            {below
-                              ? t("timeline.belowZeroOn", { date: shortDay(low.belowZeroOn!, locale) })
-                              : t("timeline.lowestOn", { date: shortDay(low.date, locale) })}
-                            {late > 0 ? ` · ${t("timeline.includesOverdue", { count: late })}` : ""}
-                          </span>
-                        </span>
-                        <span className={`shrink-0 text-sm font-semibold tabular-nums ${low.balance < 0 ? "text-red-600" : ""}`}>
-                          {formatSigned(low.balance, a.currency, locale)}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="border-t border-[var(--edge-soft)] px-4 py-2 text-xs text-zinc-500">
-              {t("timeline.lowestHint", { months: LOOKAHEAD_MONTHS })}
-            </p>
-          </Card>
-
-          <Card>
-            <CardHeader title={t("timeline.next30")} />
-            <dl data-next30 className="grid grid-cols-3 gap-2 px-4 py-3 text-sm">
-              <div>
-                <dt className="text-xs text-zinc-500">{t("timeline.inLabel")}</dt>
-                <dd className="font-semibold tabular-nums text-green-600">{formatSigned(view.next30.income, currency, locale, "in")}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">{t("timeline.outLabel")}</dt>
-                <dd className="font-semibold tabular-nums text-red-600">{formatSigned(view.next30.expense, currency, locale, "out")}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">{t("timeline.net")}</dt>
-                <dd className={`font-semibold tabular-nums ${view.next30.net < 0 ? "text-red-600" : "text-green-600"}`}>
-                  {formatSigned(view.next30.net, currency, locale, view.next30.net > 0 ? "in" : "auto")}
-                </dd>
-              </div>
-            </dl>
-          </Card>
-
-          {account && accountSeries ? (
-            <Card>
-              <CardHeader title={account.name} />
-              <div className="px-2 py-3">
-                <TimelineChart
-                  points={accountSeries.points}
-                  today={today}
-                  from={span.from}
-                  to={span.to}
-                  currency={account.currency}
-                  height={200}
-                  label={t("timeline.balanceChart", { name: account.name })}
-                />
-              </div>
-            </Card>
-          ) : null}
-
-          {milestones ? (
-            <Card>
-              <CardHeader title={t("timeline.markersAhead")} />
-              {view.markers.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-zinc-500">{t("timeline.noMarkers")}</p>
-              ) : (
-                <ul data-markers className="divide-y divide-[var(--edge-soft)]">
-                  {view.markers.map((e) => (
-                    <MilestoneRow key={e.key} event={e} />
-                  ))}
-                </ul>
-              )}
-            </Card>
-          ) : null}
-        </aside>
-
-        <div className="space-y-3 lg:order-1">
-          {view.earlier ? (
-            <Button className="w-full" onClick={() => setPast((p) => p + TIMELINE_PAGE_MONTHS)}>
-              {t("timeline.showEarlier")}
-            </Button>
-          ) : null}
-
-          {view.months.length === 0 && view.overdue.length === 0 ? (
-            <>
-              <Card>
-                <ul>{divider}</ul>
-              </Card>
-              <EmptyState>{t("timeline.empty")}</EmptyState>
-            </>
-          ) : (
-            <>
-              {view.months.map((month) => (
-                <MonthCard
-                  key={month.month}
-                  month={month}
-                  summary={view.summaries.get(month.month)}
-                  currency={currency}
-                  today={today}
-                  zoom={zoom}
-                  options={options}
-                  firstAhead={firstAhead}
-                  divider={divider}
-                  rowProps={rowProps}
-                />
-              ))}
-              {firstAhead == null ? (
-                <Card>
-                  <ul>{divider}</ul>
-                </Card>
-              ) : null}
-            </>
-          )}
-
-          {span.to < end ? (
-            <Button className="w-full" onClick={() => setAhead((a) => a + TIMELINE_PAGE_MONTHS)}>
-              {t("timeline.showLater")}
-            </Button>
-          ) : null}
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          runwayCard && { id: "runway", label: t("pageLayout.runway"), w: 12, node: runwayCard },
+          { id: "stream", label: t("pageLayout.stream"), w: 8, node: stream },
+          { id: "lowest", label: t("timeline.lowestTitle"), w: 4, node: lowestCard },
+          { id: "next30", label: t("timeline.next30"), w: 4, node: next30Card },
+          balanceCard && { id: "balance", label: t("pageLayout.balance"), w: 4, node: balanceCard },
+          markersCard && { id: "markers", label: t("timeline.markersAhead"), w: 4, node: markersCard },
+        ]}
+      >
+        {runwayCard}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <aside className="space-y-4 lg:sticky lg:top-4 lg:order-2">
+            {lowestCard}
+            {next30Card}
+            {balanceCard}
+            {markersCard}
+          </aside>
+          <div className="min-w-0 lg:order-1">{stream}</div>
         </div>
-      </div>
+      </PageCanvas>
+
+      {offscreen ? (
+        <button
+          type="button"
+          onClick={jump}
+          data-jump-today
+          className="no-print fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex h-10 -translate-x-1/2 items-center rounded-full bg-teal-600 px-4 text-sm font-semibold text-white shadow-lg hover:bg-teal-700 md:bottom-[calc(1.5rem+var(--app-slack))] dark:bg-teal-500 dark:text-zinc-950"
+          aria-label={t("pocket.timeline.jumpLabel")}
+        >
+          {offscreen === "up" ? t("pocket.timeline.jumpUp") : t("pocket.timeline.jumpDown")}
+        </button>
+      ) : null}
 
       <TransactionModal open={txModal} onClose={() => setTxModal(false)} />
       <TransferModal open={transferModal} onClose={() => setTransferModal(false)} />

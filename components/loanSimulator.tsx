@@ -20,6 +20,7 @@ import {
 import { todayISO } from "@/lib/domain/recurrence";
 import { LoanRatePicker } from "@/components/loanRatePicker";
 import { TrackedLoansCard } from "@/components/debtsPanel";
+import { PageCanvas, PageLayoutButton, usePageCanvas } from "@/components/pageCanvas";
 import { useI18n } from "@/lib/i18n";
 import { loanHref } from "@/lib/ui/portfolioUrl";
 
@@ -33,6 +34,7 @@ import { loanHref } from "@/lib/ui/portfolioUrl";
  */
 export function LoanSimulator({ tabs }: { tabs: ReactNode }) {
   const { t, locale } = useI18n();
+  const canvas = usePageCanvas("loan-simulator");
   const repo = useRepo();
   const [trackOpen, setTrackOpen] = useState(false);
   // the loan just tracked from here, so the page can say where it went
@@ -101,179 +103,195 @@ export function LoanSimulator({ tabs }: { tabs: ReactNode }) {
     [scheduleKind, principal, rate, term, startDate, currency, kkdf, bsmv]
   );
 
+  const simulator = (
+    <PlanCard id="loan-simulator" title={t("loans.simulator")}>
+      <div className="space-y-3">
+        <p className="text-xs text-zinc-500">{t("loans.compareHint")}</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Field label={t("loans.principal")}>
+            <Input type="number" step="any" min="0" value={principal} onChange={(e) => setPrincipal(e.target.value)} />
+          </Field>
+          <Field label={t("loans.monthlyRate")}>
+            <Input type="number" step="0.01" min="0" value={rate} onChange={(e) => setRate(e.target.value)} />
+          </Field>
+          <Field label={t("loans.termMonths")}>
+            <Input type="number" step="1" min="1" max="600" value={term} onChange={(e) => setTerm(e.target.value)} />
+          </Field>
+          <Field label={t("common.currency")}>
+            <Select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+              {CURRENCIES.filter((c) => c !== "BTC" && c !== "XAU_G").map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t("loans.kind")}>
+            <Select value={kind} onChange={(e) => setKind(e.target.value as LoanKind)}>
+              <option value="house">{t("loans.house")}</option>
+              <option value="car">{t("loans.car")}</option>
+              <option value="other">{t("loans.other")}</option>
+            </Select>
+          </Field>
+          <Field label={t("loans.firstPayment")}>
+            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </Field>
+        </div>
+
+        <LoanRatePicker
+          currency={currency}
+          amount={Number(principal) || 0}
+          termMonths={Math.floor(Number(term)) || 0}
+          onPick={(offer) => setRate(offer.monthlyRatePct.toFixed(2))}
+        />
+
+        <Field label={t("loans.scheduleKind")} hint={t(`loans.kindHint_${scheduleKind}`)}>
+          <Select value={scheduleKind} onChange={(e) => setScheduleKind(e.target.value as ScheduleKind)}>
+            {SCHEDULE_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {t(`loans.kind_${k}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        {scheduleKind === "custom" ? (
+          <Field
+            label={t("loans.customInstalments")}
+            hint={t("loans.customHint", { count: customInstalments.length })}
+          >
+            <Textarea
+              rows={4}
+              value={customText}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setCustomText(e.target.value)}
+              placeholder={"12500\n12500\n40000"}
+            />
+          </Field>
+        ) : null}
+
+        {/* the levies are why a bank's quote never matches a plain
+            annuity calculator; they are editable because commercial
+            credit pays BSMV only, and the statutory rates move */}
+        {scheduleKind !== "zeroInterest" ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("loans.kkdf")} hint={t("loans.kkdfHint")}>
+              <Input type="number" step="0.5" min="0" max="100" value={kkdf} onChange={(e) => setKkdf(e.target.value)} />
+            </Field>
+            <Field label={t("loans.bsmv")} hint={t("loans.bsmvHint")}>
+              <Input type="number" step="0.5" min="0" max="100" value={bsmv} onChange={(e) => setBsmv(e.target.value)} />
+            </Field>
+          </div>
+        ) : null}
+
+        {sim ? (
+          <>
+            <div className="pocket-cols-2 grid grid-cols-3 gap-3 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60 pocket:[&_.text-lg]:text-base">
+              <div>
+                <div className="text-xs text-zinc-500">{t("loans.installment")}</div>
+                <div className="text-lg font-bold tabular-nums">{formatAmount(sim.installment, currency, locale)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-zinc-500">{t("loans.totalPayback")}</div>
+                <div className="text-lg font-bold tabular-nums">{formatAmount(sim.totalPaid, currency, locale)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-zinc-500">{t("loans.totalInterest")}</div>
+                <div className="text-lg font-bold tabular-nums text-red-600">{formatAmount(sim.totalInterest, currency, locale)}</div>
+              </div>
+              {sim.totalTaxes > 0 ? (
+                <div>
+                  <div className="text-xs text-zinc-500">{t("loans.totalTaxes")}</div>
+                  <div className="text-lg font-bold tabular-nums text-red-600">
+                    {formatAmount(sim.totalTaxes, currency, locale)}
+                  </div>
+                </div>
+              ) : null}
+              {effectiveApr > 0 ? (
+                <div>
+                  <div className="text-xs text-zinc-500">{t("loans.effectiveApr")}</div>
+                  <div className="text-lg font-bold tabular-nums">{effectiveApr.toFixed(1)}%</div>
+                </div>
+              ) : null}
+              {!sim.level ? (
+                <div>
+                  <div className="text-xs text-zinc-500">{t("loans.varies")}</div>
+                  <div className="text-sm font-medium tabular-nums">
+                    {formatAmount(sim.rows.at(-1)!.payment, currency, locale)}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <Button variant="primary" className="w-full" onClick={() => setTrackOpen(true)}>
+              {t("loans.startTracking")}
+            </Button>
+            <details>
+              <summary className="cursor-pointer text-sm text-zinc-500">{t("loans.schedule")}</summary>
+              <div className="pocket-unscroll mt-2 max-h-64 overflow-y-auto">
+                <table className="stack-sm sticky-head w-full text-xs tabular-nums pocket:max-sm:[&_tr]:grid! pocket:max-sm:[&_tr]:grid-cols-2 pocket:max-sm:[&_tr]:gap-x-5 pocket:max-sm:[&_td]:flex-wrap pocket:max-sm:[&_td]:gap-y-0! pocket:max-sm:[&_td]:border-0! pocket:max-sm:[&_td]:py-1! pocket:max-sm:[&_td:not(:first-child)]:justify-end! pocket:max-sm:[&_td:not(:first-child)::before]:mr-auto pocket:max-sm:[&_td:first-child]:col-span-2 pocket:max-sm:[&_td:first-child]:justify-start! pocket:max-sm:[&_td:first-child]:font-semibold">
+                  <thead className="sticky top-0 bg-white dark:bg-zinc-900">
+                    <tr className="text-left text-zinc-400">
+                      <th className="py-1 pr-2 font-medium">#</th>
+                      <th className="py-1 pr-2 font-medium">{t("common.date")}</th>
+                      <th className="py-1 pr-2 text-right font-medium">{t("loans.installment")}</th>
+                      <th className="py-1 pr-2 text-right font-medium">{t("loans.totalInterest")}</th>
+                      <th className="py-1 text-right font-medium">{t("loans.remaining")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sim.rows.map((row) => (
+                      <tr key={row.n} className="border-t border-zinc-100 dark:border-zinc-800">
+                        <td className="py-1 pr-2" data-label="#">{row.n}</td>
+                        <td className="py-1 pr-2" data-label={t("common.date")}>{row.date}</td>
+                        <td className="py-1 pr-2 text-right" data-label={t("loans.installment")}>{row.payment.toLocaleString(locale)}</td>
+                        <td className="py-1 pr-2 text-right" data-label={t("loans.totalInterest")}>{row.interest.toLocaleString(locale)}</td>
+                        <td className="py-1 text-right" data-label={t("loans.remaining")}>{row.remaining.toLocaleString(locale)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </>
+        ) : null}
+        <p className="text-xs text-zinc-400">{t("loans.offersMissing")}</p>
+      </div>
+    </PlanCard>
+  );
+  // what's tracked already: each opens in the Portfolio's Debts view
+  const tracked = (
+    <div className="space-y-4">
+      {justTracked ? (
+        <p role="status" className="rounded-lg bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:bg-teal-950 dark:text-teal-200">
+          {t("pages.trackedNow", { name: justTracked.name })}{" "}
+          <Link href={loanHref(justTracked.id)} className="font-medium underline">
+            {t("pages.openInDebts")}
+          </Link>
+        </p>
+      ) : null}
+      <TrackedLoansCard />
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-6xl space-y-4 3xl:max-w-[1600px]">
-      <h1 className="text-xl font-bold">{t("nav.planner")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">{t("nav.planner")}</h1>
+        <PageLayoutButton canvas={canvas} />
+      </div>
       {tabs}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* simulator */}
-        <PlanCard id="loan-simulator" title={t("loans.simulator")}>
-          <div className="space-y-3">
-            <p className="text-xs text-zinc-500">{t("loans.compareHint")}</p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Field label={t("loans.principal")}>
-                <Input type="number" step="any" min="0" value={principal} onChange={(e) => setPrincipal(e.target.value)} />
-              </Field>
-              <Field label={t("loans.monthlyRate")}>
-                <Input type="number" step="0.01" min="0" value={rate} onChange={(e) => setRate(e.target.value)} />
-              </Field>
-              <Field label={t("loans.termMonths")}>
-                <Input type="number" step="1" min="1" max="600" value={term} onChange={(e) => setTerm(e.target.value)} />
-              </Field>
-              <Field label={t("common.currency")}>
-                <Select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
-                  {CURRENCIES.filter((c) => c !== "BTC" && c !== "XAU_G").map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t("loans.kind")}>
-                <Select value={kind} onChange={(e) => setKind(e.target.value as LoanKind)}>
-                  <option value="house">{t("loans.house")}</option>
-                  <option value="car">{t("loans.car")}</option>
-                  <option value="other">{t("loans.other")}</option>
-                </Select>
-              </Field>
-              <Field label={t("loans.firstPayment")}>
-                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-              </Field>
-            </div>
-
-            <LoanRatePicker
-              currency={currency}
-              amount={Number(principal) || 0}
-              termMonths={Math.floor(Number(term)) || 0}
-              onPick={(offer) => setRate(offer.monthlyRatePct.toFixed(2))}
-            />
-
-            <Field label={t("loans.scheduleKind")} hint={t(`loans.kindHint_${scheduleKind}`)}>
-              <Select value={scheduleKind} onChange={(e) => setScheduleKind(e.target.value as ScheduleKind)}>
-                {SCHEDULE_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`loans.kind_${k}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            {scheduleKind === "custom" ? (
-              <Field
-                label={t("loans.customInstalments")}
-                hint={t("loans.customHint", { count: customInstalments.length })}
-              >
-                <Textarea
-                  rows={4}
-                  value={customText}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setCustomText(e.target.value)}
-                  placeholder={"12500\n12500\n40000"}
-                />
-              </Field>
-            ) : null}
-
-            {/* the levies are why a bank's quote never matches a plain
-                annuity calculator; they are editable because commercial
-                credit pays BSMV only, and the statutory rates move */}
-            {scheduleKind !== "zeroInterest" ? (
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t("loans.kkdf")} hint={t("loans.kkdfHint")}>
-                  <Input type="number" step="0.5" min="0" max="100" value={kkdf} onChange={(e) => setKkdf(e.target.value)} />
-                </Field>
-                <Field label={t("loans.bsmv")} hint={t("loans.bsmvHint")}>
-                  <Input type="number" step="0.5" min="0" max="100" value={bsmv} onChange={(e) => setBsmv(e.target.value)} />
-                </Field>
-              </div>
-            ) : null}
-
-            {sim ? (
-              <>
-                <div className="pocket-cols-2 grid grid-cols-3 gap-3 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60 pocket:[&_.text-lg]:text-base">
-                  <div>
-                    <div className="text-xs text-zinc-500">{t("loans.installment")}</div>
-                    <div className="text-lg font-bold tabular-nums">{formatAmount(sim.installment, currency, locale)}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-zinc-500">{t("loans.totalPayback")}</div>
-                    <div className="text-lg font-bold tabular-nums">{formatAmount(sim.totalPaid, currency, locale)}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-zinc-500">{t("loans.totalInterest")}</div>
-                    <div className="text-lg font-bold tabular-nums text-red-600">{formatAmount(sim.totalInterest, currency, locale)}</div>
-                  </div>
-                  {sim.totalTaxes > 0 ? (
-                    <div>
-                      <div className="text-xs text-zinc-500">{t("loans.totalTaxes")}</div>
-                      <div className="text-lg font-bold tabular-nums text-red-600">
-                        {formatAmount(sim.totalTaxes, currency, locale)}
-                      </div>
-                    </div>
-                  ) : null}
-                  {effectiveApr > 0 ? (
-                    <div>
-                      <div className="text-xs text-zinc-500">{t("loans.effectiveApr")}</div>
-                      <div className="text-lg font-bold tabular-nums">{effectiveApr.toFixed(1)}%</div>
-                    </div>
-                  ) : null}
-                  {!sim.level ? (
-                    <div>
-                      <div className="text-xs text-zinc-500">{t("loans.varies")}</div>
-                      <div className="text-sm font-medium tabular-nums">
-                        {formatAmount(sim.rows.at(-1)!.payment, currency, locale)}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-                <Button variant="primary" className="w-full" onClick={() => setTrackOpen(true)}>
-                  {t("loans.startTracking")}
-                </Button>
-                <details>
-                  <summary className="cursor-pointer text-sm text-zinc-500">{t("loans.schedule")}</summary>
-                  <div className="pocket-unscroll mt-2 max-h-64 overflow-y-auto">
-                    <table className="stack-sm sticky-head w-full text-xs tabular-nums pocket:max-sm:[&_tr]:grid! pocket:max-sm:[&_tr]:grid-cols-2 pocket:max-sm:[&_tr]:gap-x-5 pocket:max-sm:[&_td]:flex-wrap pocket:max-sm:[&_td]:gap-y-0! pocket:max-sm:[&_td]:border-0! pocket:max-sm:[&_td]:py-1! pocket:max-sm:[&_td:not(:first-child)]:justify-end! pocket:max-sm:[&_td:not(:first-child)::before]:mr-auto pocket:max-sm:[&_td:first-child]:col-span-2 pocket:max-sm:[&_td:first-child]:justify-start! pocket:max-sm:[&_td:first-child]:font-semibold">
-                      <thead className="sticky top-0 bg-white dark:bg-zinc-900">
-                        <tr className="text-left text-zinc-400">
-                          <th className="py-1 pr-2 font-medium">#</th>
-                          <th className="py-1 pr-2 font-medium">{t("common.date")}</th>
-                          <th className="py-1 pr-2 text-right font-medium">{t("loans.installment")}</th>
-                          <th className="py-1 pr-2 text-right font-medium">{t("loans.totalInterest")}</th>
-                          <th className="py-1 text-right font-medium">{t("loans.remaining")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sim.rows.map((row) => (
-                          <tr key={row.n} className="border-t border-zinc-100 dark:border-zinc-800">
-                            <td className="py-1 pr-2" data-label="#">{row.n}</td>
-                            <td className="py-1 pr-2" data-label={t("common.date")}>{row.date}</td>
-                            <td className="py-1 pr-2 text-right" data-label={t("loans.installment")}>{row.payment.toLocaleString(locale)}</td>
-                            <td className="py-1 pr-2 text-right" data-label={t("loans.totalInterest")}>{row.interest.toLocaleString(locale)}</td>
-                            <td className="py-1 text-right" data-label={t("loans.remaining")}>{row.remaining.toLocaleString(locale)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
-              </>
-            ) : null}
-            <p className="text-xs text-zinc-400">{t("loans.offersMissing")}</p>
-          </div>
-        </PlanCard>
-
-        {/* what's tracked already: each opens in the Portfolio's Debts view */}
-        <div className="space-y-4">
-          {justTracked ? (
-            <p role="status" className="rounded-lg bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:bg-teal-950 dark:text-teal-200">
-              {t("pages.trackedNow", { name: justTracked.name })}{" "}
-              <Link href={loanHref(justTracked.id)} className="font-medium underline">
-                {t("pages.openInDebts")}
-              </Link>
-            </p>
-          ) : null}
-          <TrackedLoansCard />
+      <PageCanvas
+        canvas={canvas}
+        sections={[
+          { id: "simulator", label: t("loans.simulator"), w: 6, node: simulator },
+          { id: "tracked", label: t("pageLayout.trackedLoans"), w: 6, node: tracked },
+        ]}
+      >
+        <div className="grid gap-4 lg:grid-cols-2">
+          {simulator}
+          {tracked}
         </div>
-      </div>
+      </PageCanvas>
 
       <TrackModal
         open={trackOpen}

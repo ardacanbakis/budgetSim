@@ -30,6 +30,8 @@ import * as fixFile from "./fixFile";
 import * as assets from "./assets";
 import * as goldSale from "./goldSale";
 import * as grid from "./grid";
+import * as debtCalendar from "./debtCalendar";
+import * as pageLayout from "./pageLayout";
 import * as attention from "./attention";
 import * as guide from "./guide";
 
@@ -583,6 +585,8 @@ export const en = {
   assets: assets.en,
   goldSale: goldSale.en,
   grid: grid.en,
+  debtCal: debtCalendar.en,
+  pageLayout: pageLayout.en,
   attention: attention.en,
   guide: guide.en,
   monthly: monthly.en,
@@ -1892,6 +1896,8 @@ export const tr: Dictionary = {
   assets: assets.tr,
   goldSale: goldSale.tr,
   grid: grid.tr,
+  debtCal: debtCalendar.tr,
+  pageLayout: pageLayout.tr,
   attention: attention.tr,
   guide: guide.tr,
   monthly: monthly.tr,

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Fragment, ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, ReactNode, RefObject, useId, useMemo, useState } from "react";
 import { CardPaymentModal } from "@/components/cardPaymentModal";
 import { TransferModal } from "@/components/transferModal";
 import { EmptyState } from "@/components/ui";
@@ -33,6 +33,7 @@ import {
   timelineHref,
   timelineWindow,
 } from "@/lib/ui/timeline";
+import { useTodayJump } from "@/lib/ui/useTodayJump";
 import { LOOKAHEAD_MONTHS, useTimeline } from "@/lib/useTimeline";
 import { AccountSheet, RowsSkeleton } from "./activityFilters";
 import { PocketTxRow, TxLookup, useDueLabel, useTxLookup } from "./dayList";
@@ -72,7 +73,7 @@ const TimelineChart = dynamic(() => import("@/components/timelineChart"), {
  * Every figure goes through Money (data-amount), so Hide amounts blurs it,
  * and the chart drops its axis figures.
  */
-export function PocketTimeline({ accountParam }: { accountParam: string | null }) {
+export function PocketTimeline({ accountParam, entered }: { accountParam: string | null; entered: RefObject<boolean> }) {
   const { t } = useI18n();
   const lookup = useTxLookup();
   const [countExpected, setCountExpected] = usePocketFlag(TIMELINE_KEYS.expected);
@@ -128,37 +129,8 @@ export function PocketTimeline({ accountParam }: { accountParam: string | null }
   }, [series, today, lookahead, account]);
   const overdueCount = (id: string) => view.overdue.filter((e) => e.legs.some((l) => l.accountId === id)).length;
 
-  // the jump pill: which way the divider is while it's off screen. Read on
-  // scroll rather than by an IntersectionObserver, which says nothing when a
-  // jump to the end of the page carries the divider from below to above.
-  const [offscreen, setOffscreen] = useState<"up" | "down" | null>(null);
-  useEffect(() => {
-    const el = dividerEl;
-    if (!el) return;
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const box = el.getBoundingClientRect();
-      const top = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pocket-top")) || 44;
-      setOffscreen(box.bottom < top ? "up" : box.top > window.innerHeight ? "down" : null);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    schedule();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-    };
-  }, [dividerEl]);
-
-  const jump = () => {
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    dividerEl?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
-  };
+  // opens on today; the pill leads back to it while it's off screen
+  const { offscreen, jump } = useTodayJump(dividerEl, "--pocket-top", entered);
 
   if (lookup.loading || timeline.loading) return <RowsSkeleton />;
 
