@@ -32,6 +32,7 @@ import {
   CardEstimate,
   DateTimer,
   JournalEntry,
+  Todo,
   PinnedConversion,
   RateAlert,
   Category,
@@ -228,6 +229,12 @@ function journalFromRow(r: Row): JournalEntry {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
+}
+
+const throwIfTodos = (error: Parameters<typeof throwIfMissing>[0]) => throwIfMissing(error, "0029_todos.sql");
+
+function todoFromRow(r: Row): Todo {
+  return { id: r.id, text: r.text, dueDate: r.due_date ?? null, doneAt: r.done_at ?? null, createdAt: r.created_at };
 }
 
 function rateAlertFromRow(r: Row): RateAlert {
@@ -1115,6 +1122,44 @@ export class SupabaseRepo implements Repo {
     throwIfJournal(error);
   }
 
+  async listTodos(): Promise<Todo[]> {
+    try {
+      return (await this.all("todos", (q) => q.order("created_at"))).map(todoFromRow);
+    } catch (err) {
+      // as with the journal: only a missing table (0029) reads as none
+      if (describeError(err).kind === "needsMigration") return [];
+      throw err;
+    }
+  }
+
+  async createTodo(input: Pick<Todo, "text" | "dueDate">): Promise<Todo> {
+    const { data, error } = await this.db
+      .from("todos")
+      .insert({ user_id: this.userId, text: input.text, due_date: input.dueDate })
+      .select()
+      .single();
+    throwIfTodos(error);
+    return todoFromRow(data!);
+  }
+
+  async updateTodo(id: string, patch: Partial<Omit<Todo, "id" | "createdAt">>): Promise<void> {
+    const row: Row = {};
+    if (patch.text !== undefined) row.text = patch.text;
+    if (patch.dueDate !== undefined) row.due_date = patch.dueDate;
+    if (patch.doneAt !== undefined) row.done_at = patch.doneAt;
+    // single(): one deleted on another device is an error, not a save that wrote nothing
+    const { error } = await this.db.from("todos").update(row).eq("id", id).select("id").single();
+    throwIfTodos(error);
+  }
+
+  async deleteTodos(ids: string[]): Promise<void> {
+    // in parts: the ids travel in the URL, which has a length limit
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await this.db.from("todos").delete().in("id", ids.slice(i, i + 100));
+      throwIfTodos(error);
+    }
+  }
+
   async listRateAlerts(): Promise<RateAlert[]> {
     const { data, error } = await this.db.from("rate_alerts").select("*").order("created_at");
     // migration 0025 not run yet: no alerts, and nothing else depends on them
@@ -1612,17 +1657,19 @@ export class SupabaseRepo implements Repo {
   }
 
   async deleteAllData(): Promise<void> {
-    await this.deleteJournal();
-    await this.deleteAllButJournal();
+    await this.deleteOwn("journal_entries");
+    await this.deleteOwn("todos");
+    await this.deleteAllButNotes();
   }
 
-  /** every journal entry; a database without migration 0028 has none */
-  private async deleteJournal(): Promise<void> {
-    const { error } = await this.db.from("journal_entries").delete().eq("user_id", this.userId);
+  /** every row of the journal (0028) or the to-do list (0029); a database without the table has none */
+  private async deleteOwn(table: "journal_entries" | "todos"): Promise<void> {
+    const { error } = await this.db.from(table).delete().eq("user_id", this.userId);
     if (error && describeError(toDbError(error)).kind !== "needsMigration") throw toDbError(error);
   }
 
-  private async deleteAllButJournal(): Promise<void> {
+  /** everything but the journal and the to-do list, which a restore may have to leave alone */
+  private async deleteAllButNotes(): Promise<void> {
     // FK cascades wipe dependents when accounts go; clear the rest explicitly.
     for (const table of ["transactions", "purchases", "budgets", "goals", "net_worth_snapshots", "victvs_sessions", "victvs_payouts", "loans", "recurring_templates", "accounts", "categories", "user_settings"]) {
       const { error } = await this.db.from(table).delete().eq("user_id", this.userId);
@@ -1640,7 +1687,7 @@ export class SupabaseRepo implements Repo {
   }
 
   async exportAll(): Promise<BackupFile> {
-    const [accounts, categories, transactions, templates, victvsSessions, victvsPayouts, loans, purchases, budgets, goals, snapshots, activity, cardEstimates, timers, rateAlerts, pinnedConversions, journal] =
+    const [accounts, categories, transactions, templates, victvsSessions, victvsPayouts, loans, purchases, budgets, goals, snapshots, activity, cardEstimates, timers, rateAlerts, pinnedConversions, journal, todos] =
       await Promise.all([
         this.listAccounts(),
         this.listCategories(),
@@ -1659,6 +1706,7 @@ export class SupabaseRepo implements Repo {
         this.listRateAlerts(),
         this.listPinnedConversions(),
         this.listJournal(),
+        this.listTodos(),
       ]);
     return {
       app: "renovator",
@@ -1681,6 +1729,7 @@ export class SupabaseRepo implements Repo {
       rateAlerts,
       pinnedConversions,
       journal,
+      todos,
     };
   }
 
@@ -1736,9 +1785,15 @@ export class SupabaseRepo implements Repo {
       const { error } = await this.db.from("journal_entries").select("id").limit(0);
       throwIfJournal(error);
     }
-    await this.deleteAllButJournal();
-    // a backup from before the journal says nothing about it, so it stays
-    if (backup.journal) await this.deleteJournal();
+    // and the to-do list (0029)
+    if (backup.todos?.length) {
+      const { error } = await this.db.from("todos").select("id").limit(0);
+      throwIfTodos(error);
+    }
+    await this.deleteAllButNotes();
+    // a backup from before the journal or the to-do list says nothing about it, so it stays
+    if (backup.journal) await this.deleteOwn("journal_entries");
+    if (backup.todos) await this.deleteOwn("todos");
     const u = this.userId;
     const insert = async (table: string, rows: Row[]) => {
       if (!rows.length) return;
@@ -1839,6 +1894,9 @@ export class SupabaseRepo implements Repo {
     await insert("journal_entries", (backup.journal ?? []).map((e) => ({
       id: e.id, user_id: u, entry_date: e.entryDate, title: e.title, body: e.body, pinned: e.pinned,
       created_at: e.createdAt, updated_at: e.updatedAt,
+    })));
+    await insert("todos", (backup.todos ?? []).map((t) => ({
+      id: t.id, user_id: u, text: t.text, due_date: t.dueDate, done_at: t.doneAt, created_at: t.createdAt,
     })));
     // history last, and best effort: a database without migration 0018 restores everything else
     if (backup.activity?.length) {

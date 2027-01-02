@@ -1,0 +1,50 @@
+/**
+ * Strings for the to-do list beside the journal (components/todoCard.tsx),
+ * under todos.*. English and Turkish side by side so a key can't exist in
+ * one and not the other.
+ */
+export const en = {
+  tab: "Journal & to-dos",
+  intro: "A diary, notes and a to-do list. Only your account can see them in the app.",
+  title: "To-do list",
+  ofDay: "To-dos that day",
+  add: "Add to-do",
+  addPlaceholder: "What needs doing?",
+  text: "To-do",
+  due: "Due",
+  overdue: "Was due {date}",
+  dueToday: "Due today",
+  dueOn: "Due {date}",
+  done: "Done",
+  doneCount: "Done ({count})",
+  showAll: "Show all {count}",
+  showFewer: "Show fewer",
+  clearDone: "Delete all done",
+  confirmClear: "Delete {count} done to-dos? This can't be undone.",
+  confirmDelete: "Delete “{name}”? This can't be undone.",
+  empty: "Nothing to do. Add the first one above.",
+  allDone: "All done.",
+};
+
+export const tr: typeof en = {
+  tab: "Günlük ve yapılacaklar",
+  intro: "Günlüğün, notların ve yapılacaklar listen. Uygulamada yalnızca senin hesabın görebilir.",
+  title: "Yapılacaklar",
+  ofDay: "O günün yapılacakları",
+  add: "Listeye ekle",
+  addPlaceholder: "Ne yapılacak?",
+  text: "Yapılacak",
+  due: "Son gün",
+  overdue: "Son günü {date} idi",
+  dueToday: "Son gün bugün",
+  dueOn: "Son gün {date}",
+  done: "Yapıldı",
+  doneCount: "Yapılanlar ({count})",
+  showAll: "Tümünü göster ({count})",
+  showFewer: "Daha az göster",
+  clearDone: "Yapılanların hepsini sil",
+  confirmClear: "Yapılan {count} madde silinsin mi? Geri alınamaz.",
+  confirmDelete: "“{name}” silinsin mi? Geri alınamaz.",
+  empty: "Yapılacak bir şey yok. İlkini yukarıdan ekle.",
+  allDone: "Hepsi tamam.",
+};

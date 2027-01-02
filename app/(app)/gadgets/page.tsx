@@ -9,6 +9,7 @@ import { Segmented } from "@/components/pocket/kit";
 import { RateAlertsCard } from "@/components/rateAlertsCard";
 import { RateHistoryCard } from "@/components/rateHistoryCard";
 import { TimersCard } from "@/components/timersCard";
+import { TodoCard } from "@/components/todoCard";
 import { Spinner } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { replaceQuery } from "@/lib/ui/shallowUrl";
@@ -32,7 +33,7 @@ export default function GadgetsPage() {
  * first tab has date timers (countdowns and counts since, stored per user),
  * a converter on the app's own live rates with pinned conversions, rate
  * alerts, rate history, and an inflation calculator; the second
- * (?tab=journal) is a journal. Nothing here touches a balance.
+ * (?tab=journal) is a journal with a to-do list beside it. Nothing here touches a balance.
  */
 function GadgetsScreen() {
   const { t } = useI18n();
@@ -40,13 +41,13 @@ function GadgetsScreen() {
   const pocket = usePocket();
   const tab: Tab = parseTab(params.get("tab"), TABS, "tools");
   const pick = (next: Tab) => replaceQuery(next === "tools" ? "/gadgets" : `/gadgets?tab=${next}`);
-  const labels: Record<Tab, string> = { tools: t("journal.tabTools"), journal: t("journal.title") };
+  const labels: Record<Tab, string> = { tools: t("journal.tabTools"), journal: t("todos.tab") };
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-bold">{t("gadgets.title")}</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t(tab === "journal" ? "journal.intro" : "gadgets.intro")}</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t(tab === "journal" ? "todos.intro" : "gadgets.intro")}</p>
       </div>
       {pocket ? (
         <Segmented<Tab> label={t("journal.tabs")} value={tab} options={TABS.map((id) => ({ value: id, label: labels[id] }))} onChange={pick} />
@@ -70,7 +71,17 @@ function GadgetsScreen() {
           ))}
         </div>
       )}
-      {tab === "journal" ? <JournalTab /> : <Tools />}
+      {tab === "journal" ? <Notes /> : <Tools />}
+    </div>
+  );
+}
+
+/** The journal, and the to-do list beside it; on a narrow screen the list comes first, as the journal only grows. */
+function Notes() {
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <TodoCard className="lg:order-last" />
+      <JournalTab />
     </div>
   );
 }

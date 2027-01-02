@@ -9,7 +9,7 @@ house/car **loan simulation & tracking**, a 12–24 month cashflow **projector**
 **Gadgets** page: countdowns and counts since a date, a converter across every
 currency and gold type the rates cover (with pinned conversions), rate alerts,
 exchange-rate history, a TÜİK inflation calculator, and a
-private **Journal** tab for dated notes.
+private **Journal & to-dos** tab for dated notes and a to-do list.
 
 Successor to [budgetSim](https://github.com/ardacanbakis/budgetSim) and
 [finSim](https://github.com/ardacanbakis/finSim). The defining difference:
@@ -50,7 +50,7 @@ where to get each key.
 ### Supabase setup (one time)
 
 1. Create a project at supabase.com.
-2. Run every file in `supabase/migrations/` (**0001 → 0028**, in order) in the
+2. Run every file in `supabase/migrations/` (**0001 → 0029**, in order) in the
    SQL editor. **All migrations are idempotent** — if a run fails halfway or
    you're unsure what already ran, just run the file again; `already exists`
    can't happen. A database that's behind shows "The database is behind this
